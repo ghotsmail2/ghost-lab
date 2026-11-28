@@ -148,6 +148,9 @@ const menuLayoutHelper = path.join(projectRoot, 'src', 'lib', 'sabinagisa-menu-l
 digest.update('sabinagisa-menu-layout').update(await readFile(menuLayoutHelper))
 const sabinagisaMenuStyles = await readFile(path.join(projectRoot, 'src', 'pages', 'SabinagisaMenu.css'), 'utf8')
 digest.update('sabinagisa-menu-styles').update(sabinagisaMenuStyles)
+const sabinagisaServicesSource = await readFile(path.join(projectRoot, 'src', 'pages', 'SabinagisaServices.jsx'), 'utf8')
+const sabinagisaServicesStyles = await readFile(path.join(projectRoot, 'src', 'pages', 'SabinagisaServices.css'), 'utf8')
+digest.update('sabinagisa-services').update(sabinagisaServicesSource).update(sabinagisaServicesStyles)
 const menuVisibilitySource = await readFile(path.join(projectRoot, 'src', 'pages', 'MenuVisibility.jsx'), 'utf8')
 digest.update('menu-visibility').update(menuVisibilitySource)
 const loginStylesheet = path.join(projectRoot, 'src', 'pages', 'Login.css')
@@ -442,12 +445,21 @@ const { code: menuVisibilityCode } = await transformJsx(
   { loader: 'jsx', format: 'esm' },
 )
 await writeFile(path.join(versionedRoot, 'menu-visibility.js'), menuVisibilityCode)
+const { code: sabinagisaServicesCode } = await transformJsx(
+  sabinagisaServicesSource
+    .replace("import React from 'react'\nimport { supabase } from '../lib/supabase'", 'import { r as React, s as supabase } from "./index-vaWnYKxf.js"')
+    .replace('../lib/fetchAllPages.js', './fetchAllPages.js')
+    .replace('./MenuLayoutEditor.jsx', './menu-layout-editor.js')
+    .replace('./MenuVisibility.jsx', './menu-visibility.js'),
+  { loader: 'jsx', format: 'esm' },
+)
+await writeFile(path.join(versionedRoot, 'sabinagisa-services.js'), sabinagisaServicesCode)
 for (const file of (await listFiles(versionedRoot)).filter(file => /\.(js|css)$/.test(file))) {
   let content = await readFile(file, 'utf8')
   if (file.endsWith('index-C51IvSgf.css')) {
     content += premiumHospitalityCss + sharedThemeCss + await readFile(path.join(projectRoot, 'src', 'pages', 'Expenses.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'Stock.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'DailySummary.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'CommissionPayouts.css'), 'utf8') + fullWidthWorkspaceCss + kitchenMascotCss + await readFile(loginStylesheet, 'utf8') + loginHeroSeamlessCss + homeDashboardThemeCss
     content = content.replace(/\.sabinagisa-pos-inbox__chef-art\{[^}]*\}/g, '.sabinagisa-pos-inbox__chef-art{display:none!important;background-image:none!important}')
-    content += '\n' + sabinagisaMenuStyles
+    content += '\n' + sabinagisaMenuStyles + '\n' + sabinagisaServicesStyles
   }
   if (file.endsWith('.js')) {
     content = content
@@ -739,6 +751,9 @@ for (const file of (await listFiles(versionedRoot)).filter(file => /\.(js|css)$/
       if (content.includes(posHeroMarker)) content = content.replace(posHeroMarker, 'className: "panel pos-hero " + (n === "garage" ? "pos-hero--garage" : "pos-hero--sabinagisa"),')
       else if (content.includes(compactPosHeroMarker)) content = content.replace(compactPosHeroMarker, 'className:"panel pos-hero "+(n==="garage"?"pos-hero--garage":"pos-hero--sabinagisa"),')
       else throw new Error('Recovered POS hero markup changed; refusing to map branch-specific artwork.')
+      const servicesTabEnd = 'children: ["Services (", m, ")"]\n        })]'
+      if (content.split(servicesTabEnd).length !== 2) throw new Error('Recovered POS tab markup changed; Menu RolePlay link could not be inserted.')
+      content = content.replace(servicesTabEnd, 'children: ["Services (", m, ")"]\n        }), n === "chill" && e.jsx("a", { className: "btn pos-roleplay-link", href: "https://sabinagisa-menu-roleplay.vercel.app/#", target: "_blank", rel: "noopener noreferrer", children: "Menu RolePlay" })]')
       content = content.replace(
         /const o = window\.prompt\([\s\S]*?\);\s*if \(!\(o != null && o\.trim\(\)\)\) return;/,
         'const o = "ยกเลิกโดยผู้ดูแลระบบ";'
@@ -1009,7 +1024,7 @@ for (const file of (await listFiles(versionedRoot)).filter(file => /\.(js|css)$/
 
       const menuLayoutPatches = [
         ['y === "services" && o && e.jsx(Re, {\n      branch: h',
-          'y === "services" && o && e.jsx(Re, {\n      branch: h,\n      onMenuLayoutSaved: menu_layout => b(current => ({ ...current, menu_layout }))'],
+          'y === "services" && o && e.jsx(h.key === "chill" ? SabinagisaServices : Re, {\n      branch: h,\n      MaterialsEditor: Ae,\n      onCatalogCount: l,\n      filterService: service => visibleService(service, h.key),\n      onMenuLayoutSaved: menu_layout => b(current => ({ ...current, menu_layout }))'],
         ['function Re({\n  branch: n\n}) {', 'function Re({\n  branch: n,\n  onMenuLayoutSaved\n}) {'],
         ['    }), v ? e.jsx("div", {\n      style: {\n        color: "var(--ghost-gray)",\n        fontSize: 12',
           '    }), n.key === "chill" && e.jsx(MenuLayoutEditor, { branch: n, services: a, loading: v, onSaved: (layout, materials) => { onMenuLayoutSaved(layout); if (materials.length) { j(current => ({ ...current, ...Object.fromEntries(materials.map(({serviceId, materials: rows}) => [serviceId, rows.length])) })); b(null); } } }), v ? e.jsx("div", {\n      style: {\n        color: "var(--ghost-gray)",\n        fontSize: 12'],
@@ -1024,6 +1039,7 @@ for (const file of (await listFiles(versionedRoot)).filter(file => /\.(js|css)$/
         content = content.replace(anchor, replacement)
       }
       content = 'import { arrangeMenuCards, MenuLayoutEditor, SetVariantCard, StandaloneMenuCard } from "./menu-layout-editor.js";\n' + content
+      content = 'import SabinagisaServices from "./sabinagisa-services.js";\n' + content
 
       const menuVisibilityPatches = [
         ['    matchingServices = (b === "all" ? g : g.filter(t => t.category === b))',

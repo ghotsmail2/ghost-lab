@@ -1,3 +1,19 @@
+.pos-tabs a.pos-roleplay-link,
+.page-enter .pos-hero .pos-tabs a.pos-roleplay-link {
+  flex-shrink: 0;
+  background: #292624 !important;
+  border-color: #68594e !important;
+  color: #fffaf2 !important;
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pos-tabs a.pos-roleplay-link:hover,
+.page-enter .pos-hero .pos-tabs a.pos-roleplay-link:hover {
+  border-color: #d88b69 !important;
+}
+
 .pos-service-grid.pos-menu-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;

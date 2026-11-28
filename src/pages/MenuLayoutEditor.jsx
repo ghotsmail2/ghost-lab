@@ -134,7 +134,7 @@ function MoveButtons({ index, count, name, onMove }) {
   </>
 }
 
-export function MenuLayoutEditor({ branch, services, loading, onSaved }) {
+export function MenuLayoutEditor({ branch, services, loading, onSaved, embedded = false }) {
   const [open, setOpen] = React.useState(false)
   const [layout, setLayout] = React.useState(null)
   const [base, setBase] = React.useState(null)
@@ -188,6 +188,10 @@ export function MenuLayoutEditor({ branch, services, loading, onSaved }) {
       setBusy(false)
     }
   }
+
+  React.useEffect(() => {
+    if (embedded && !loading) load()
+  }, [embedded, branch.id, loading])
 
   function change(next) {
     setLayout(next)
@@ -271,11 +275,12 @@ export function MenuLayoutEditor({ branch, services, loading, onSaved }) {
     }
   }
 
-  if (!open) return <button type="button" className="btn" disabled={loading} style={{ marginBottom: 12 }} onClick={load}>จัดเซ็ตและลำดับเมนู ALL</button>
-  return <section aria-label="จัดเซ็ตและลำดับเมนู ALL" style={editorStyle}>
+  if (!open && !embedded) return <button type="button" className="btn" disabled={loading} style={{ marginBottom: 12 }} onClick={load}>จัดเซ็ตและลำดับเมนู ALL</button>
+  if (embedded && (!open || loading)) return <p role="status">กำลังโหลดข้อมูลเซ็ต…</p>
+  return <section aria-label="จัดเซ็ตและลำดับเมนู ALL" style={embedded ? { color: 'var(--bone)' } : editorStyle}>
     <div style={headerStyle}>
       <strong style={{ fontSize: 15 }}>จัดเซ็ตและลำดับเมนู ALL</strong>
-      <IconButton label="ปิดตัวจัดลำดับเมนู" disabled={busy} onClick={() => setOpen(false)}>×</IconButton>
+      {!embedded && <IconButton label="ปิดตัวจัดลำดับเมนู" disabled={busy} onClick={() => setOpen(false)}>×</IconButton>}
     </div>
     <div style={{ padding: 16 }}>
       {error && <p role="alert" style={{ margin: '0 0 12px', fontSize: 13 }}>{error}</p>}

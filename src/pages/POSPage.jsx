@@ -4,9 +4,11 @@ import { useAuth } from '../context/AuthContext'
 import { calculateMemberDiscount, formatDate, getMembershipPlan, nextMonthlyExpiry } from '../lib/membership'
 import { calculateSabinagisaCommissionPool, commissionPolicyForEmployee } from '../lib/commission-pool'
 import { supabase } from '../lib/supabase'
-import { arrangeMenuCards, MenuLayoutEditor, SetVariantCard, StandaloneMenuCard } from './MenuLayoutEditor'
-import { matchesMenuSearch, MenuVisibilityCheckbox, showsInNewBill } from './MenuVisibility'
+import { arrangeMenuCards, SetVariantCard, StandaloneMenuCard } from './MenuLayoutEditor'
+import { matchesMenuSearch } from './MenuVisibility'
+import SabinagisaServices from './SabinagisaServices'
 import './SabinagisaMenu.css'
+import './SabinagisaServices.css'
 
 function createBillNumber(branchKey) {
   const randomPart = globalThis.crypto?.randomUUID?.().replaceAll('-', '').slice(0, 8).toUpperCase()
@@ -91,19 +93,24 @@ export default function POSPage({ branchKey, title, leadRole }) {
               : `SERVICE BILL · COMMISSION ¥${branch.commission_flat.toLocaleString()} / BILL · ${serviceCount} SERVICES`}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="pos-tabs" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <TabButton active={tab === 'bill'} onClick={() => setTab('bill')}>New Bill</TabButton>
           <TabButton active={tab === 'history'} onClick={() => setTab('history')}>Bills ({billCount})</TabButton>
           {canManage && (
             <TabButton active={tab === 'services'} onClick={() => setTab('services')}>Services ({serviceCount})</TabButton>
+          )}
+          {branch.key === 'chill' && (
+            <a className="btn pos-roleplay-link" href="https://sabinagisa-menu-roleplay.vercel.app/#" target="_blank" rel="noopener noreferrer">Menu RolePlay</a>
           )}
         </div>
       </div>
 
       {tab === 'bill' && <NewBillTab branch={branch} title={title} staff={staff} />}
       {tab === 'history' && <BillsHistoryTab branch={branch} staff={staff} onBillDeleted={() => setBillCount(count => Math.max(0, count - 1))} />}
-      {tab === 'services' && canManage && <ServicesTab branch={branch}
-        onMenuLayoutSaved={menu_layout => setBranch(current => ({ ...current, menu_layout }))} />}
+      {tab === 'services' && canManage && (branch.key === 'chill'
+        ? <SabinagisaServices branch={branch} MaterialsEditor={MaterialsEditor} onCatalogCount={setServiceCount}
+          onMenuLayoutSaved={menu_layout => setBranch(current => ({ ...current, menu_layout }))} />
+        : <ServicesTab branch={branch} />)}
     </div>
   )
 }
@@ -834,20 +841,14 @@ function BillHistoryRow({ bill, expanded, onToggle, canDelete, onDelete }) {
 }
 
 // ---------------- Services Catalog ----------------
-function ServicesTab({ branch, onMenuLayoutSaved }) {
+function ServicesTab({ branch }) {
   const [services, setServices] = useState([])
-  const [menuSearch, setMenuSearch] = useState('')
-  const [focusedMenuId, setFocusedMenuId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [expandedId, setExpandedId] = useState(null)
   const [materialCounts, setMaterialCounts] = useState({}) // { serviceId: count }
   const [actionError, setActionError] = useState('')
   const [creating, setCreating] = useState(false)
   const [removingId, setRemovingId] = useState(null)
-  const restaurant = branch.key === 'chill'
-  const matchingServices = restaurant
-    ? services.filter(service => service.id === focusedMenuId || matchesMenuSearch(service, menuSearch))
-    : services
 
   useEffect(() => { load() }, [branch.id])
 
@@ -896,11 +897,9 @@ function ServicesTab({ branch, onMenuLayoutSaved }) {
     try {
       const { data, error } = await supabase.from('services').insert({
         branch_id: branch.id, category: 'ทั่วไป', name: 'บริการใหม่', price: 0, active: true,
-        ...(restaurant ? { show_in_new_bill: false } : {}),
       }).select().single()
       if (error) throw error
       setServices(s => [...s, data])
-      setMenuSearch('')
     } catch (error) {
       console.error(error)
       setActionError('เพิ่มบริการไม่สำเร็จ กรุณาตรวจสิทธิ์และลองอีกครั้ง')
@@ -955,42 +954,26 @@ function ServicesTab({ branch, onMenuLayoutSaved }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div>
           <div className="font-display" style={{ fontSize: 16, fontWeight: 600, color: 'var(--blood)' }}>SERVICES CATALOG</div>
-          <div style={{ fontSize: 12, color: 'var(--ghost-gray)' }}>{restaurant
-            ? `แสดงใน New Bill ${services.filter(showsInNewBill).length} จาก ${services.length} เมนู`
-            : `${services.length} services available`}</div>
+          <div style={{ fontSize: 12, color: 'var(--ghost-gray)' }}>{services.length} services available</div>
         </div>
         <button type="button" onClick={addService} disabled={creating || loading} className="btn btn-primary">{creating ? 'กำลังเพิ่ม...' : '+ ADD SERVICE'}</button>
       </div>
 
-      {restaurant && <MenuLayoutEditor branch={branch} services={services} loading={loading} onSaved={(layout, materials) => {
-        onMenuLayoutSaved(layout)
-        if (materials.length) {
-          setMaterialCounts(current => ({ ...current, ...Object.fromEntries(materials.map(({ serviceId, materials: rows }) => [serviceId, rows.length])) }))
-          setExpandedId(null)
-        }
-      }} />}
       {actionError && <div role="alert" style={{ color: '#ff9a8c', fontSize: 12, marginBottom: 12 }}>{actionError}</div>}
       {loading ? <div style={{ color: 'var(--ghost-gray)', fontSize: 12 }}>กำลังโหลด...</div> : actionError?.startsWith('โหลดแคตตาล็อกบริการ') ? (
         <button type="button" className="btn" onClick={load}>ลองโหลดอีกครั้ง</button>
       ) : (
         <div>
-          {restaurant && <input className="input" type="search" aria-label="ค้นหาเมนูใน Services"
-            placeholder="ค้นหาชื่อเมนูหรือหมวดหมู่" value={menuSearch} onChange={event => setMenuSearch(event.target.value)}
-            style={{ marginBottom: 12, maxWidth: '100%', width: 320 }} />}
           <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.3fr 1fr 1fr 1fr auto', gap: 10, padding: '0 0 10px', fontSize: 10, color: 'var(--ghost-gray)', textTransform: 'uppercase', letterSpacing: 1 }}>
             <div>Name</div><div>Category</div><div>Standard / Super Car (¥)</div><div>Materials</div><div>MT Loyalty</div><div></div>
           </div>
-          {matchingServices.map(s => (
-            <div key={s.id} style={{ borderBottom: '1px solid var(--line)' }}
-              onFocus={restaurant ? () => setFocusedMenuId(s.id) : undefined}
-              onBlur={restaurant ? event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedMenuId(null) } : undefined}>
+          {services.map(s => (
+            <div key={s.id} style={{ borderBottom: '1px solid var(--line)' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.3fr 1fr 1fr 1fr auto', gap: 10, padding: '6px 0', alignItems: 'center' }}>
                 <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
                   <input className="input" value={s.name}
                     onChange={e => updateField(s.id, 'name', e.target.value)}
                     onBlur={e => saveField(s.id, 'name', e.target.value)} />
-                  {restaurant && <MenuVisibilityCheckbox branchId={branch.id} service={s}
-                    onSaved={show => updateField(s.id, 'show_in_new_bill', show)} />}
                 </div>
                 <input
                   className="input" value={s.category}
@@ -1049,7 +1032,6 @@ function ServicesTab({ branch, onMenuLayoutSaved }) {
               ยังไม่มีบริการ — กด "+ ADD SERVICE" เพื่อเริ่มเพิ่ม
             </div>
           )}
-          {services.length > 0 && matchingServices.length === 0 && <p role="status">ไม่พบเมนูที่ค้นหา</p>}
         </div>
       )}
     </div>
