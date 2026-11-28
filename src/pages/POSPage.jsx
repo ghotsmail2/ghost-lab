@@ -159,7 +159,7 @@ function NewBillTab({ branch, title, staff }) {
   const [memberEnabled, setMemberEnabled] = useState(() => Boolean(initialDraft?.memberEnabled))
   const [manualDiscountPct, setManualDiscountPct] = useState(() => Number(initialDraft?.manualDiscountPct || 0))
   const [isOnShift, setIsOnShift] = useState(false)
-  const [garageCommissionPreview, setGarageCommissionPreview] = useState(null)
+  const [commissionPreview, setCommissionPreview] = useState(null)
   const [garageCommissionLoading, setGarageCommissionLoading] = useState(false)
   const [showAttendanceConfirm, setShowAttendanceConfirm] = useState(false)
 
@@ -270,16 +270,18 @@ function NewBillTab({ branch, title, staff }) {
   const effectiveDiscountPct = cartTotal > 0 ? Number((100 - (displayTotal / cartTotal * 100)).toFixed(2)) : 0
   const restaurantCommission = calculateSabinagisaCommissionPool(branch.key, displayTotal)
   const commissionPolicy = commissionPolicyForEmployee(branch.key, staff?.role)
+  const isRestaurant = commissionPolicy === 'sabinagisa_commission_pool'
   const isGarageTechnician = commissionPolicy === 'garage_technician_clock_in'
-  const displayCommission = selfService ? 0 : branch.key === 'chill'
-    ? restaurantCommission.amount
-    : isGarageTechnician ? Number(garageCommissionPreview?.myAmount || 0)
+  const restaurantPreview = commissionPreview?.mode === 'ON_WORK_ALL' &&
+    Number(commissionPreview.orderTotal) === displayTotal ? commissionPreview : null
+  const myCommissionPreview = selfService ? 0 : isRestaurant
+    ? (isOnShift ? Number(restaurantPreview?.myAmount || 0) : 0)
+    : isGarageTechnician ? Number(commissionPreview?.myAmount || 0)
       : staff?.commission_eligible === false ? 0 : branch.commission_flat
-  const myCommissionPreview = branch.key === 'chill' && !isOnShift ? 0 : displayCommission
 
   useEffect(() => {
-    if (!isGarageTechnician || selfService || displayTotal <= 0) {
-      setGarageCommissionPreview(null)
+    if ((!isGarageTechnician && !isRestaurant) || selfService || displayTotal <= 0) {
+      setCommissionPreview(null)
       setGarageCommissionLoading(false)
       return
     }
@@ -289,13 +291,13 @@ function NewBillTab({ branch, title, staff }) {
       .then(({ data, error }) => {
         if (!active) return
         if (error) {
-          console.error('[Ghost Lab Garage] Commission preview failed:', error)
-          setGarageCommissionPreview(null)
-        } else setGarageCommissionPreview(data)
+          console.error('[Ghost Lab] Commission preview failed:', error)
+          setCommissionPreview(null)
+        } else setCommissionPreview(data)
       })
       .finally(() => { if (active) setGarageCommissionLoading(false) })
     return () => { active = false }
-  }, [branch.id, displayTotal, isGarageTechnician, selfService])
+  }, [branch.id, displayTotal, isGarageTechnician, isRestaurant, selfService, staff?.id])
 
   function addToCart(service) { setCart(c => [...c, service]) }
   function removeFromCart(idx) { setCart(c => c.filter((_, i) => i !== idx)) }
@@ -352,7 +354,7 @@ function NewBillTab({ branch, title, staff }) {
           notes: makeBillNotes(notes, cart),
           subtotal: cartTotal,
           discount_pct: effectiveDiscountPct,
-          commission: myCommissionPreview,
+          commission: isRestaurant ? (restaurantPreview?.finalPool ?? restaurantCommission.amount) : myCommissionPreview,
           commission_mode: branch.key === 'chill' ? 'ON_WORK_ALL' : 'INDIVIDUAL',
           total: displayTotal,
           status: 'paid',
@@ -534,7 +536,7 @@ function NewBillTab({ branch, title, staff }) {
           </div>
 
           <div className="font-mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--ghost-gray)', marginBottom: 6 }}>
-            <span>{branch.key === 'chill' ? 'ค่าคอมของฉัน · Restaurant Pool' : isGarageTechnician ? `ค่าคอม Garage · ${garageCommissionPreview?.garagePeriod === 'peak' ? 'Peak' : garageCommissionPreview?.garagePeriod === 'normal' ? 'Normal' : 'ยังไม่ Clock In'}` : 'COMMISSION (FLAT)'}</span><span>¥{myCommissionPreview.toLocaleString()}</span>
+            <span>{branch.key === 'chill' ? 'ค่าคอมของฉัน · Restaurant Pool' : isGarageTechnician ? `ค่าคอม Garage · ${commissionPreview?.garagePeriod === 'peak' ? 'Peak' : commissionPreview?.garagePeriod === 'normal' ? 'Normal' : 'ยังไม่ Clock In'}` : 'COMMISSION (FLAT)'}</span><span>¥{myCommissionPreview.toLocaleString()}</span>
           </div>
           {branch.key === 'garage' && isGarageTechnician && <div role="status" style={{ color: 'var(--ghost-gray)', fontSize: 10, marginBottom: 10 }}>NORMAL — ¥10,000 · PEAK — ¥15,000 · Garage Peak Time 18:00–23:00{garageCommissionLoading ? ' · กำลังตรวจสอบเวลาเข้างาน…' : ''}</div>}
           {branch.key === 'chill' && !isOnShift && (

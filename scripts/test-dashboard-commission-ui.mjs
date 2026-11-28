@@ -19,8 +19,8 @@ const builder = await readFile(new URL('./build-recovered.mjs', import.meta.url)
 
 test('restaurant POS shows personal commission only while the current staff member is clocked in', () => {
   assert.match(pos, /\.eq\('staff_id', staff\.id\).*\.is\('clock_out', null\)/s)
-  assert.match(pos, /const myCommissionPreview = branch\.key === 'chill' && !isOnShift \? 0 : displayCommission/)
-  assert.match(pos, /commission: displayCommission/)
+  assert.match(pos, /isOnShift \? Number\(restaurantPreview\?\.myAmount \|\| 0\) : 0/)
+  assert.match(pos, /commission: isRestaurant \? \(restaurantPreview\?\.finalPool \?\? restaurantCommission\.amount\) : myCommissionPreview/)
   assert.match(pos, /ค่าคอมของฉัน/)
 })
 

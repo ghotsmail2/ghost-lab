@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { calculateSabinagisaCommissionPool } from '../src/lib/commission-pool.js'
 
 const migration = readFileSync(new URL('../supabase/migrations/20261005_sabinagisa_commission_pool.sql', import.meta.url), 'utf8')
 const previewMigration = readFileSync(new URL('../supabase/migrations/20261005_preview_my_bill_commission.sql', import.meta.url), 'utf8')
@@ -45,6 +46,22 @@ test('Peak boundary is 18:00:00 through 05:59:59 across midnight', () => {
 
 test('Peak multiplier produces exact supported currency amounts', () => {
   assert.deepEqual([300,600,1000,2000,3000].map(value => value * 5 / 4), [375,750,1250,2500,3750])
+})
+
+test('progressive SABINAGISA pool rounds after Peak and caps the base at 6000', () => {
+  const normal = new Date('2026-11-28T12:00:00+07:00')
+  const peak = new Date('2026-11-29T02:00:00+07:00')
+  const cases = [
+    [0, 0, 0], [600, 225, 281], [800, 300, 375], [1600, 600, 750],
+    [2400, 1000, 1250], [3000, 1250, 1563], [3200, 1333, 1667],
+    [4800, 2000, 2500], [12000, 5000, 6250], [14400, 6000, 7500],
+    [19200, 6000, 7500],
+  ]
+  for (const [total, base, peakAmount] of cases) {
+    assert.deepEqual(calculateSabinagisaCommissionPool('chill', total, normal), { base, amount: base, isPeak: false })
+    assert.deepEqual(calculateSabinagisaCommissionPool('chill', total, peak), { base, amount: peakAmount, isPeak: true })
+  }
+  assert.deepEqual(calculateSabinagisaCommissionPool('garage', 19200, peak), { base: 0, amount: 0, isPeak: false })
 })
 
 test('allocation handles 0, 1, 2 and 5 active employees without exceeding pool', () => {
@@ -120,8 +137,8 @@ test('home clearly shows the current Bangkok Peak Time state', () => {
   assert.match(buildScript, /function isCommissionPeakNow\(\)/)
   assert.match(buildScript, /timeZone:\"Asia\/Bangkok\"/)
   assert.match(buildScript, /t>=18\|\|t<6/)
-  assert.match(buildScript, /PEAK TIME · \+25% \(18:00–05:59\)/)
-  assert.match(buildScript, /ช่วงปกติ · Peak 18:00–05:59/)
+  assert.match(buildScript, /peakNow\?"SABINAGISA · PEAK":"SABINAGISA · NORMAL"/)
+  assert.match(buildScript, /SABINAGISA · 18:00–05:59/)
 })
 
 test('commission payout deducts the full payout from the shared cash fund once', () => {
