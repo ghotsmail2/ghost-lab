@@ -137,7 +137,7 @@ for (const file of assetFiles) digest.update(path.relative(sourceRoot, file)).up
 for (const file of (await listFiles(kitchenAssetRoot)).sort()) digest.update(path.relative(projectRoot, file)).update(await readFile(file))
 const commissionPoolHelper = path.join(projectRoot, 'src', 'lib', 'commission-pool.js')
 digest.update('commission-pool-helper').update(await readFile(commissionPoolHelper))
-for (const file of ['src/components/ProfilePendingCommission.jsx', 'src/pages/CommissionPayouts.jsx', 'src/lib/commission-payouts.js', 'src/lib/bangkokDate.js', 'src/lib/fetchAllPages.js']) {
+for (const file of ['src/components/ProfileCommissionSummary.jsx', 'src/pages/CommissionPayouts.jsx', 'src/lib/commission-payouts.js', 'src/lib/bangkokDate.js', 'src/lib/fetchAllPages.js']) {
   digest.update(file).update(await readFile(path.join(projectRoot, file)))
 }
 const garageVehiclePricingHelper = path.join(projectRoot, 'src', 'lib', 'garage-vehicle-pricing.js')
@@ -507,15 +507,17 @@ for (const file of (await listFiles(versionedRoot)).filter(file => /\.(js|css)$/
         content = content.replace(oldProfileClock, atomicProfileClock)
       }
       content = content.replace('e.jsx("div",{onClick:o?A:E,className:"btn btn-primary",children:o?"⏱ Clock Out":"⏱ Clock In"})', 'e.jsx("button",{type:"button",onClick:o?A:E,className:"btn btn-primary",children:o?"⏱ Clock Out":"⏱ Clock In"})')
-      const oldPendingTotals = ',j=g.filter(t=>t.status==="pending"),k=j.reduce((t,s)=>t+s.amount,0)'
+      const oldCommissionTotals = 'const I=x.reduce((t,s)=>t+(s.commission||0),0),j=g.filter(t=>t.status==="pending"),k=j.reduce((t,s)=>t+s.amount,0);'
       const oldPendingCard = 'e.jsxs("div",{className:"panel",children:[e.jsx("div",{style:{fontSize:11,color:"var(--ghost-gray)",textTransform:"uppercase",marginBottom:8},children:"ค้างจ่าย · PENDING"}),e.jsxs("div",{className:"font-mono",style:{fontSize:22,fontWeight:700,color:"var(--blood)"},children:["¥",k.toLocaleString()]}),e.jsxs("div",{style:{fontSize:11,color:"var(--ghost-gray)",marginTop:6},children:[j.length," งวด"]})]})'
-      if (!content.includes(oldPendingTotals) || !content.includes(oldPendingCard)) {
-        throw new Error('Recovered Profile pending commission card changed.')
+      const oldEarnedCard = 'e.jsxs("div",{className:"panel",children:[e.jsx("div",{style:{fontSize:11,color:"var(--ghost-gray)",textTransform:"uppercase",marginBottom:8},children:"TOTAL EARNED"}),e.jsxs("div",{className:"font-mono",style:{fontSize:22,fontWeight:700},children:["¥",I.toLocaleString()]})]})'
+      const oldCommissionCards = `${oldPendingCard},${oldEarnedCard}`
+      if (!content.includes(oldCommissionTotals) || !content.includes(oldCommissionCards)) {
+        throw new Error('Recovered Profile commission summary changed.')
       }
-      content = 'import ProfilePendingCommission from "./ProfilePendingCommission.js";\n' + content
-        .replace(oldPendingTotals, '')
+      content = 'import ProfileCommissionSummary from "./ProfileCommissionSummary.js";\n' + content
+        .replace(oldCommissionTotals, '')
         .replace('gridTemplateColumns:"repeat(3, 1fr)",gap:14', 'gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 235px), 1fr))",gap:14')
-        .replace(oldPendingCard, 'e.jsx(ProfilePendingCommission,{supabase:i,staffId:a.id,attendanceId:o?.id})')
+        .replace(oldCommissionCards, 'e.jsx(ProfileCommissionSummary,{supabase:i,staffId:a.id,attendanceId:o?.id})')
     }
 
     if (file.endsWith('Home-a48wstN-.js')) {
@@ -1264,13 +1266,13 @@ const themedIndex = index.replaceAll('/assets/', `/assets/${release}/`).replace(
 await writeFile(path.join(outputRoot, 'index.html'), themedIndex)
 await writeFile(path.join(outputRoot, 'assets', release, 'expenses-react-runtime.js'), 'import{r as React}from"./index-vaWnYKxf.js";export default React;export const{createElement,forwardRef,createContext,useContext,useEffect,useMemo,useState}=React;')
 const { outputFiles: profileCommissionOutput } = await buildJsx({
-  entryPoints: [path.join(projectRoot, 'src', 'components', 'ProfilePendingCommission.jsx')],
+  entryPoints: [path.join(projectRoot, 'src', 'components', 'ProfileCommissionSummary.jsx')],
   bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022',
   plugins: [{ name: 'ghost-react-runtime', setup(build) {
     build.onResolve({ filter: /^react$/ }, () => ({ path: './expenses-react-runtime.js', external: true }))
   } }],
 })
-await writeFile(path.join(outputRoot, 'assets', release, 'ProfilePendingCommission.js'), profileCommissionOutput[0].text)
+await writeFile(path.join(outputRoot, 'assets', release, 'ProfileCommissionSummary.js'), profileCommissionOutput[0].text)
 await verifyAssetReferences(outputRoot)
 
 console.log(`Built recovered Ghost Lab production UI (${release}) with all referenced assets present.`)

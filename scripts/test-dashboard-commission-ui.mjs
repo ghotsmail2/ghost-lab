@@ -92,7 +92,7 @@ test('Commission payout page uses distribution snapshots and existing authorized
   assert.match(builder, /CommissionPayouts\.css/)
 })
 
-test('Profile pending commission matches payouts for the same employee, dates and branch', async () => {
+test('Dated pending commission respects employee, dates and branch', async () => {
   const bill = (amount, status = 'approved', paid_at = null) => ({ amount, paid_at, bill: { status, branches: { key: 'chill' } } })
   const records = {
     commission_distributions: [bill('29187'), bill(4000, 'cancelled'), bill(2000, 'rejected'), bill(500, 'approved', '2026-11-12')],
@@ -118,6 +118,45 @@ test('Profile pending commission matches payouts for the same employee, dates an
   assert.ok(filters.some(([, column, value]) => column === 'created_at' && value === '2026-11-26T17:00:00.000Z'))
   assert.deepEqual(summarizePendingCommission(distributions, hourlyCommissions, 'chill'), { bills: 1, hours: 0, amount: 29187 })
   assert.deepEqual(summarizePendingCommission(distributions, hourlyCommissions), { bills: 1, hours: 1, amount: 39187 })
+})
+
+test('Profile commission requests include older unpaid work and payout history from all branches', async () => {
+  const supabase = createClient('https://example.test', 'test-key', {
+    auth: { persistSession: false },
+    global: { fetch: async request => {
+      const { pathname, searchParams: filters } = new URL(request)
+      assert.equal(filters.has('branches.key'), false)
+      assert.equal(filters.has('bill.branches.key'), false)
+      assert.equal(filters.has('created_at'), false)
+      assert.equal(filters.has('period_end'), false)
+
+      if (pathname.endsWith('/commission_distributions')) {
+        assert.equal(filters.get('user_id'), 'eq.staff-1')
+        assert.equal(filters.get('paid_at'), 'is.null')
+        assert.equal(filters.get('reversed_at'), 'is.null')
+        return Response.json([
+          { amount: '1500', created_at: '2026-08-01', bill: { status: 'approved', branches: { key: 'chill' } } },
+          { amount: 700, bill: { status: 'cancelled' } },
+        ])
+      }
+
+      assert.equal(filters.get('staff_id'), 'eq.staff-1')
+      if (pathname.endsWith('/garage_technician_hourly_commissions')) {
+        assert.equal(filters.get('paid_at'), 'is.null')
+        return Response.json([{ amount: 10000, period_end: '2026-09-01', branches: { key: 'garage' } }])
+      }
+
+      assert.equal(pathname, '/rest/v1/commission_payouts')
+      assert.equal(filters.has('paid_at'), false)
+      assert.equal(filters.has('acknowledged_at'), false)
+      return Response.json([{ total_amount: 8000, paid_at: '2026-07-01' }])
+    } },
+  })
+
+  const { distributions, hourlyCommissions } = await loadCommissionEntries(supabase, undefined, undefined, 'staff-1', { allTime: true, pendingOnly: true })
+  assert.deepEqual(summarizePendingCommission(distributions, hourlyCommissions), { bills: 1, hours: 1, amount: 11500 })
+  const payouts = await loadCommissionPayoutHistory(supabase, undefined, undefined, { staffId: 'staff-1', allTime: true })
+  assert.deepEqual(payouts, [{ total_amount: 8000, paid_at: '2026-07-01' }])
 })
 
 test('SABINAGISA all-time view preserves the dated view and existing filters', () => {

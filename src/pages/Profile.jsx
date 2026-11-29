@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { ROLE_LABELS } from '../lib/roles'
-import ProfilePendingCommission from '../components/ProfilePendingCommission'
+import ProfileCommissionSummary from '../components/ProfileCommissionSummary'
 
 export default function Profile() {
   const { staff } = useAuth()
@@ -49,8 +49,6 @@ export default function Profile() {
     loadAll()
   }
 
-  const totalEarned = allBills.reduce((a, b) => a + (b.commission || 0), 0)
-
   if (!staff) return null
 
   return (
@@ -77,11 +75,7 @@ export default function Profile() {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 235px), 1fr))', gap: 14, marginBottom: 16 }}>
-        <ProfilePendingCommission supabase={supabase} staffId={staff.id} attendanceId={openEntry?.id} />
-        <div className="panel">
-          <div style={{ fontSize: 11, color: 'var(--ghost-gray)', textTransform: 'uppercase', marginBottom: 8 }}>TOTAL EARNED</div>
-          <div className="font-mono" style={{ fontSize: 22, fontWeight: 700 }}>¥{totalEarned.toLocaleString()}</div>
-        </div>
+        <ProfileCommissionSummary supabase={supabase} staffId={staff.id} attendanceId={openEntry?.id} />
         <div className="panel">
           <div style={{ fontSize: 11, color: 'var(--ghost-gray)', textTransform: 'uppercase', marginBottom: 8 }}>BILLS (ALL-TIME)</div>
           <div className="font-mono" style={{ fontSize: 22, fontWeight: 700 }}>{allBills.length}</div>

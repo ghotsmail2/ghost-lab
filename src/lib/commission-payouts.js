@@ -20,14 +20,20 @@ export async function loadAllTimeBranchCommission(supabase, branchKey) {
   return rows.filter(isValidCommission)
 }
 
-export async function loadCommissionEntries(supabase, dateFrom, dateTo, staffId) {
-  const { start, end } = bangkokDateBounds(dateFrom, dateTo)
+export async function loadCommissionEntries(supabase, dateFrom, dateTo, staffId, { allTime = false, pendingOnly = false } = {}) {
   let distributionQuery = commissionDistributionQuery(supabase)
-    .gte('created_at', start).lt('created_at', end)
   let hourlyQuery = supabase.from('garage_technician_hourly_commissions')
     .select('id,staff_id,branch_id,amount,period_start,period_end,paid_at,payout_id,staff:staff_id(id,name_en,avatar_url),branches:branch_id(id,key,name)')
-    .gte('period_end', start).lt('period_end', end)
     .order('period_end', { ascending: false }).order('id', { ascending: true })
+  if (!allTime) {
+    const { start, end } = bangkokDateBounds(dateFrom, dateTo)
+    distributionQuery = distributionQuery.gte('created_at', start).lt('created_at', end)
+    hourlyQuery = hourlyQuery.gte('period_end', start).lt('period_end', end)
+  }
+  if (pendingOnly) {
+    distributionQuery = distributionQuery.is('paid_at', null)
+    hourlyQuery = hourlyQuery.is('paid_at', null)
+  }
   if (staffId) {
     distributionQuery = distributionQuery.eq('user_id', staffId)
     hourlyQuery = hourlyQuery.eq('staff_id', staffId)
