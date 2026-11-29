@@ -8,6 +8,14 @@ const categories = ['SET', 'Food', 'Drinks', 'Dessert', 'Cigarettes']
 const blankMenu = { name: '', category: '', price: '', image_url: '', show_in_new_bill: false, loyalty_eligible: false }
 const money = value => `¥${Number(value).toLocaleString()}`
 const includeAll = () => true
+const menuCollator = new Intl.Collator(['th', 'en'], { numeric: true, sensitivity: 'base' })
+const menuColumns = [
+  { key: 'name', label: 'เมนู', value: service => service.name },
+  { key: 'category', label: 'หมวด', value: service => service.category },
+  { key: 'price', label: 'ราคา', value: service => Number(service.price) },
+  { key: 'visibility', label: 'New Bill', value: service => Number(!showsInNewBill(service)) },
+  { key: 'materials', label: 'วัตถุดิบ', value: (service, counts) => counts[service.id] },
+]
 
 function MenuDetails({ draft, onChange, onSave, onCancel, onDelete, busy }) {
   const file = draft.file
@@ -61,6 +69,7 @@ export default function SabinagisaServices({ branch, onMenuLayoutSaved, onCatalo
   const [search, setSearch] = React.useState('')
   const [category, setCategory] = React.useState('')
   const [visibility, setVisibility] = React.useState('')
+  const [sort, setSort] = React.useState(null)
   const [id, setId] = React.useState(null)
   const [draft, setDraft] = React.useState(null)
   const [tab, setTab] = React.useState('details')
@@ -72,6 +81,16 @@ export default function SabinagisaServices({ branch, onMenuLayoutSaved, onCatalo
   const availableCategories = [...new Set(services.map(service => service.category))].sort()
   const matching = services.filter(service => matchesMenuSearch(service, search) && (!category || service.category === category)
     && (!visibility || showsInNewBill(service) === (visibility === 'visible')))
+  if (sort) {
+    const direction = sort.direction === 'ascending' ? 1 : -1
+    matching.sort((first, second) => {
+      const a = sort.column.value(first, counts)
+      const b = sort.column.value(second, counts)
+      if (a == null) return b == null ? 0 : 1
+      if (b == null) return -1
+      return direction * (typeof a === 'number' ? a - b : menuCollator.compare(a, b))
+    })
+  }
 
   React.useEffect(() => {
     let active = true
@@ -115,8 +134,16 @@ export default function SabinagisaServices({ branch, onMenuLayoutSaved, onCatalo
   }
 
   function openEditor(service, nextTab) {
+    if (busy || loading) return
     choose(service, nextTab)
     editor.current?.focus()
+  }
+
+  function sortBy(column) {
+    setSort(current => ({
+      column,
+      direction: current?.column === column && current.direction === 'ascending' ? 'descending' : 'ascending',
+    }))
   }
 
   async function upload(file) {
@@ -191,12 +218,21 @@ export default function SabinagisaServices({ branch, onMenuLayoutSaved, onCatalo
           <select className="input" aria-label="สถานะ New Bill" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="">ทุกสถานะ</option><option value="visible">แสดงใน New Bill</option><option value="hidden">ซ่อนจาก New Bill</option></select>
         </div>
         <div className="sabi-services__table-wrap"><table>
-          <thead><tr>{['เมนู', 'หมวด', 'ราคา', 'New Bill', 'วัตถุดิบ'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{matching.map(service => <tr key={service.id} className={service.id === id ? 'is-selected' : undefined}>
-            <td><button type="button" className="sabi-services__row-button" aria-current={service.id === id ? 'true' : undefined} disabled={busy || loading} onClick={() => openEditor(service)}><span>{service.image_url && <img src={service.image_url} alt="" loading="lazy" />}</span>{service.name}</button></td>
+          <thead><tr>{menuColumns.map(column => {
+            const direction = sort?.column === column ? sort.direction : undefined
+            return <th key={column.key} scope="col" aria-sort={direction}>
+              <button type="button" className="sabi-services__sort-button" onClick={() => sortBy(column)}>
+                {column.label}<span aria-hidden="true">{direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}</span>
+              </button>
+            </th>
+          })}</tr></thead>
+          <tbody className={busy || loading ? undefined : 'sabi-services__clickable-rows'}>{matching.map(service => <tr key={service.id} className={service.id === id ? 'is-selected' : undefined} onClick={() => openEditor(service)}>
+            <td><button type="button" className="sabi-services__row-button" aria-current={service.id === id ? 'true' : undefined} disabled={busy || loading}><span>{service.image_url && <img src={service.image_url} alt="" loading="lazy" />}</span>{service.name}</button></td>
             <td>{service.category}</td><td className="font-mono">{money(service.price)}</td>
             <td><span className={`sabi-services__badge${showsInNewBill(service) ? ' is-visible' : ''}`}>{showsInNewBill(service) ? 'แสดง' : 'ซ่อน'}</span></td>
-            <td><button type="button" className="btn sabi-services__materials-link" aria-label={`วัตถุดิบ ${service.name}`} disabled={busy || loading} onClick={() => openEditor(service, 'materials')}>{counts[service.id] ?? '—'}</button></td>
+            <td onClick={event => { event.stopPropagation(); openEditor(service, 'materials') }}>
+              <button type="button" className="btn sabi-services__materials-link" aria-label={`วัตถุดิบ ${service.name}`} disabled={busy || loading}>{counts[service.id] ?? '—'}</button>
+            </td>
           </tr>)}</tbody>
         </table></div>
         {!matching.length && <p className="sabi-services__empty">{loading ? 'กำลังโหลด…' : services.length ? 'ไม่พบเมนูที่ตรงกับตัวกรอง' : 'ยังไม่มีเมนู'}</p>}
