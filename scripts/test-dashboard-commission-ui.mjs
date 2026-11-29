@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createClient } from '@supabase/supabase-js'
-import { loadCommissionEntries, loadCommissionPayoutHistory, loadPendingBranchCommission, summarizePendingCommission } from '../src/lib/commission-payouts.js'
+import { loadAllTimeBranchCommission, loadCommissionEntries, loadCommissionPayoutHistory, summarizePendingCommission } from '../src/lib/commission-payouts.js'
 
 const pos = await readFile(new URL('../src/pages/POSPage.jsx', import.meta.url), 'utf8')
 const expenses = await readFile(new URL('../src/pages/Expenses.jsx', import.meta.url), 'utf8')
@@ -120,43 +120,67 @@ test('Profile pending commission matches payouts for the same employee, dates an
   assert.deepEqual(summarizePendingCommission(distributions, hourlyCommissions), { bills: 1, hours: 1, amount: 39187 })
 })
 
-test('SABINAGISA pending query includes older bills and filters by unpaid recipient, active distribution and branch', async () => {
-  const oldBill = { id: 'old', created_at: '2026-08-01T00:00:00Z', amount: 1500, bill: { status: 'approved' } }
-  const cancelledBill = { id: 'cancelled', amount: 800, bill: { status: 'cancelled' } }
-  const rejectedBill = { id: 'rejected', amount: 800, bill: { status: 'rejected' } }
+test('SABINAGISA all-time view preserves the dated view and existing filters', () => {
+  assert.match(commission, /useState\(\`\$\{today\.slice\(0, 7\)\}-01\`\)/)
+  assert.match(commission, /const \[useAllTime, setUseAllTime\] = useState\(false\)/)
+  assert.match(commission, /const isSabinagisa = isOwner && branchFilter === sabinagisaBranchKey/)
+  assert.match(commission, /\{isSabinagisa && <button[^>]+aria-pressed=\{allTime\}/)
+  for (const label of ['วันที่เริ่ม', 'วันที่สิ้นสุด', 'สาขา', 'สถานะ', 'เรียงลำดับ']) {
+    assert.ok(commission.includes(`aria-label="${label}"`))
+  }
+})
+
+test('SABINAGISA all-time data retains paid and unpaid older bills and paginates within the branch', async () => {
+  const bill = { status: 'approved', branches: { key: 'chill' } }
+  const paidPage = Array.from({ length: 500 }, (_, index) => ({
+    id: `paid-${index}`, created_at: '2026-10-01T00:00:00Z', paid_at: '2026-11-01T00:00:00Z', amount: 100, bill,
+  }))
+  const oldPending = { id: 'old-pending', created_at: '2026-08-01T00:00:00Z', paid_at: null, amount: 1500, bill }
+  const offsets = []
   const supabase = createClient('https://example.test', 'test-key', {
     auth: { persistSession: false },
     global: { fetch: async request => {
       const url = new URL(request)
       assert.equal(url.pathname, '/rest/v1/commission_distributions')
       assert.equal(url.searchParams.get('bill.branches.key'), 'eq.chill')
-      assert.match(url.searchParams.get('select'), /bill:bill_id!inner\(.*branches:branch_id!inner\(/)
-      assert.equal(url.searchParams.get('paid_at'), 'is.null')
       assert.equal(url.searchParams.get('reversed_at'), 'is.null')
-      assert.equal(url.searchParams.get('amount'), 'gt.0')
-      assert.equal(url.searchParams.has('created_at'), false)
       assert.equal(url.searchParams.get('order'), 'created_at.desc,id.asc')
-      return Response.json([oldBill, cancelledBill, rejectedBill])
+      assert.equal(url.searchParams.has('created_at'), false)
+      assert.equal(url.searchParams.has('paid_at'), false)
+      const offset = url.searchParams.get('offset')
+      offsets.push(offset)
+      return Response.json(offset === '0' ? paidPage : [
+        oldPending,
+        { ...oldPending, id: 'cancelled', bill: { ...bill, status: 'cancelled' } },
+        { ...oldPending, id: 'rejected', bill: { ...bill, status: 'rejected' } },
+      ])
     } },
   })
-  assert.deepEqual(await loadPendingBranchCommission(supabase, 'chill'), [oldBill])
+  const distributions = await loadAllTimeBranchCommission(supabase, 'chill')
+  assert.deepEqual(offsets, ['0', '500'])
+  assert.deepEqual(distributions, [...paidPage, oldPending])
+  assert.deepEqual(summarizePendingCommission(distributions, [], 'chill'), { bills: 1, hours: 0, amount: 1500 })
 })
 
-test('SABINAGISA history uses Bangkok payment dates and filters the payout branch', async () => {
-  const payout = { id: 'payout', paid_at: '2026-11-29T16:59:59Z', total_amount: 1000 }
+test('All-time payout history stays in SABINAGISA while standard history keeps Bangkok date boundaries', async () => {
+  const requests = []
   const supabase = createClient('https://example.test', 'test-key', {
     auth: { persistSession: false },
     global: { fetch: async request => {
       const url = new URL(request)
       assert.equal(url.pathname, '/rest/v1/commission_payouts')
-      assert.deepEqual(url.searchParams.getAll('paid_at'), ['gte.2026-11-28T17:00:00.000Z', 'lt.2026-11-29T17:00:00.000Z'])
-      assert.equal(url.searchParams.has('created_at'), false)
-      assert.equal(url.searchParams.get('branches.key'), 'eq.chill')
-      assert.match(url.searchParams.get('select'), /branches:branch_id!inner\(/)
-      return Response.json([payout])
+      requests.push(url.searchParams)
+      return Response.json([])
     } },
   })
-  assert.deepEqual(await loadCommissionPayoutHistory(supabase, '2026-11-29', '2026-11-29', { branchKey: 'chill' }), [payout])
+  await loadCommissionPayoutHistory(supabase, '2026-11-01', '2026-11-29', { branchKey: 'chill', allTime: true })
+  await loadCommissionPayoutHistory(supabase, '2026-11-01', '2026-11-29', { staffId: 'staff-1' })
+  assert.equal(requests[0].get('branches.key'), 'eq.chill')
+  assert.match(requests[0].get('select'), /branches:branch_id!inner\(/)
+  assert.equal(requests[0].has('paid_at'), false)
+  assert.equal(requests[1].has('branches.key'), false)
+  assert.equal(requests[1].get('staff_id'), 'eq.staff-1')
+  assert.deepEqual(requests[1].getAll('paid_at'), ['gte.2026-10-31T17:00:00.000Z', 'lt.2026-11-29T17:00:00.000Z'])
 })
 
 test('Stock dashboard uses Lucide-only icons with unified 48px KPI containers', () => {

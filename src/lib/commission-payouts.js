@@ -15,9 +15,8 @@ function isValidCommission(row) {
   return row.bill?.status !== 'rejected' && row.bill?.status !== 'cancelled'
 }
 
-export async function loadPendingBranchCommission(supabase, branchKey) {
-  const rows = await fetchAllPages(commissionDistributionQuery(supabase, branchKey)
-    .is('paid_at', null).gt('amount', 0))
+export async function loadAllTimeBranchCommission(supabase, branchKey) {
+  const rows = await fetchAllPages(commissionDistributionQuery(supabase, branchKey))
   return rows.filter(isValidCommission)
 }
 
@@ -43,13 +42,15 @@ export async function loadCommissionEntries(supabase, dateFrom, dateTo, staffId)
   }
 }
 
-export function loadCommissionPayoutHistory(supabase, dateFrom, dateTo, { staffId, branchKey } = {}) {
-  const { start, end } = bangkokDateBounds(dateFrom, dateTo)
+export function loadCommissionPayoutHistory(supabase, dateFrom, dateTo, { staffId, branchKey, allTime = false } = {}) {
   const join = branchKey ? '!inner' : ''
   let query = supabase.from('commission_payouts')
     .select(`*,staff:staff_id(id,name_en,avatar_url),branches:branch_id${join}(id,key,name),payer:paid_by(name_en)`)
-    .gte('paid_at', start).lt('paid_at', end)
     .order('paid_at', { ascending: false }).order('id', { ascending: true })
+  if (!allTime) {
+    const { start, end } = bangkokDateBounds(dateFrom, dateTo)
+    query = query.gte('paid_at', start).lt('paid_at', end)
+  }
   if (staffId) query = query.eq('staff_id', staffId)
   if (branchKey) query = query.eq('branches.key', branchKey)
   return fetchAllPages(query)

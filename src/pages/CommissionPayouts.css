@@ -24,9 +24,31 @@
 .commission-console__search input, .commission-console__date input, .commission-console__select select { background: transparent; border: 0; color: var(--bone); font: inherit; font-size: 10px; min-width: 0; outline: 0; width: 100%; }
 .commission-console__search input::placeholder { color: #84909d; }
 .commission-console__date { gap: 5px; }
+.commission-console__date-range { align-items: center; display: flex; flex: 1; gap: 5px; min-width: 0; }
+.commission-console__date.has-all-time { flex-wrap: wrap; padding-block: 4px; }
+.commission-console__date.has-all-time .commission-console__date-range { flex-basis: 175px; }
+.commission-console__date-range.is-inactive { opacity: .65; }
+.commission-console__date-range:focus-within { opacity: 1; }
+.commission-console__all-time {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--bone);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  min-height: 26px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+.commission-console__all-time[aria-pressed="true"] {
+  background: rgba(232,178,73,.15);
+  border-color: rgba(232,178,73,.55);
+  font-weight: 700;
+}
 .commission-console__date input { font-size: 9px; }
 .commission-console__date input::-webkit-calendar-picker-indicator { opacity: .65; }
-.commission-console__date > span { color: #697382; }
+.commission-console__date-range > span { color: #697382; }
 .commission-console__select { gap: 5px; }
 .commission-console__select select { appearance: none; cursor: pointer; }
 .commission-console__select select option { background: #191c20; color: var(--bone); }
@@ -140,46 +162,6 @@
 .commission-console__staff-row > b { color: var(--bone); font: 650 11px ui-monospace,monospace; }
 .commission-console__staff-history { margin-top: 10px; }
 
-.commission-console__views {
-  background: var(--static);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-self: start;
-  padding: 4px;
-}
-.commission-console__views button {
-  align-items: center;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--bone);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  gap: 7px;
-  min-height: 36px;
-  padding: 5px 11px;
-}
-.commission-console__views button:hover { background: rgba(232,178,73,.08); }
-.commission-console__views button[aria-pressed="true"] {
-  background: rgba(232,178,73,.15);
-  border-color: rgba(232,178,73,.48);
-}
-.commission-console__views button:focus-visible { outline: 2px solid var(--focus-ring-color, currentColor); outline-offset: 2px; }
-.commission-console__filters.is-sabinagisa-view { grid-template-columns: minmax(0,1.4fr) minmax(0,1.2fr) minmax(0,1fr); }
-.commission-console__filters.is-sabinagisa-view .commission-console__sort { grid-column: auto; }
-.commission-console__metrics.is-pending-view { grid-template-columns: repeat(3,minmax(0,1fr)); }
-
 @media (max-width: 1100px) { .commission-console__filters { grid-template-columns: minmax(160px,1.2fr) minmax(220px,1.3fr) repeat(2,minmax(115px,.8fr)); }.commission-console__sort { grid-column: 4; }.commission-console__workspace { grid-template-columns: minmax(0,1fr) minmax(240px,.78fr); } }
 @media (max-width: 800px) { .commission-console__metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }.commission-console__filters { grid-template-columns: repeat(2,minmax(0,1fr)); }.commission-console__search, .commission-console__date { grid-column: 1 / -1; }.commission-console__sort { grid-column: auto; }.commission-console__workspace { grid-template-columns: 1fr; }.commission-console__side { grid-template-columns: repeat(2,minmax(0,1fr)); }.commission-console__side-card:last-child { grid-column: 1 / -1; } }
-@media (max-width: 800px) {
-  .commission-console__filters.is-sabinagisa-view,
-  .commission-console__metrics.is-pending-view { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .commission-console__metrics.is-pending-view > :first-child { grid-column: 1 / -1; }
-}
 @media (max-width: 520px) { .commission-console__hero { align-items: flex-start; flex-direction: column; gap: 10px; }.commission-console__hero-meta { align-items: flex-start; flex-direction: row; width: 100%; }.commission-console__metrics { gap: 7px; }.commission-console__metric { gap: 8px; min-height: 78px; padding: 9px; }.commission-console__metric-icon { flex-basis: 40px; height: 40px; width: 40px; }.commission-console__metric strong { font-size: 15px; }.commission-console__filters { gap: 6px; padding: 6px; }.commission-console__date { gap: 3px; }.commission-console__date input { font-size: 8px; }.commission-console__side { grid-template-columns: 1fr; }.commission-console__side-card:last-child { grid-column: auto; }.commission-console__branch table { min-width: 780px; }.commission-console__notice-bar { align-items: flex-start; line-height: 1.5; } }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { bangkokDateKey } from '../lib/bangkokDate'
-import { loadCommissionEntries, loadCommissionPayoutHistory, loadPendingBranchCommission, summarizePendingCommission } from '../lib/commission-payouts'
+import { loadAllTimeBranchCommission, loadCommissionEntries, loadCommissionPayoutHistory, summarizePendingCommission } from '../lib/commission-payouts'
 import { ArrowDownWideNarrow, ArrowUpDown, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, CircleDollarSign, Clock3, Copy, Eye, FileText, History, ListFilter, Search, Store, Users, Wallet, X } from 'lucide-react'
 import './CommissionPayouts.css'
 
@@ -16,8 +16,6 @@ export default function CommissionPayouts() {
   const today = dateKey(new Date())
   const [dateFrom, setDateFrom] = useState(`${today.slice(0, 7)}-01`)
   const [dateTo, setDateTo] = useState(today)
-  const [historyFrom, setHistoryFrom] = useState(dateFrom)
-  const [historyTo, setHistoryTo] = useState(dateTo)
   const [branches, setBranches] = useState([])
   const [staffDirectory, setStaffDirectory] = useState([])
   const [distributions, setDistributions] = useState([])
@@ -27,8 +25,8 @@ export default function CommissionPayouts() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [branchFilter, setBranchFilter] = useState('all')
-  const [sabinagisaView, setSabinagisaView] = useState('pending')
-  const [loadedScope, setLoadedScope] = useState(null)
+  const [useAllTime, setUseAllTime] = useState(false)
+  const [loadedAllTime, setLoadedAllTime] = useState(false)
   const [statusFilter, setStatusFilter] = useState('all')
   const [sortOrder, setSortOrder] = useState('largest')
   const [selected, setSelected] = useState(null)
@@ -42,11 +40,8 @@ export default function CommissionPayouts() {
   const [notice, setNotice] = useState('')
   const latestLoad = useRef(0)
   const isSabinagisa = isOwner && branchFilter === sabinagisaBranchKey
-  const allPending = isSabinagisa && sabinagisaView === 'pending'
-  const paymentHistory = isSabinagisa && sabinagisaView === 'history'
-  const viewScope = allPending ? 'sabinagisa-pending' : paymentHistory ? `sabinagisa-history:${historyFrom}:${historyTo}` : `standard:${dateFrom}:${dateTo}`
-  const dataScope = `${staff?.id || ''}:${isOwner}:${viewScope}`
-  const dataReady = loadedScope === dataScope && !loading
+  const allTime = isSabinagisa && useAllTime
+  const visibleData = loadedAllTime === allTime
 
   const load = useCallback(async () => {
     if (!staff?.id) return
@@ -55,15 +50,14 @@ export default function CommissionPayouts() {
     setError('')
     try {
       const [entries, payoutResult, branchResult, directoryResult] = await Promise.all([
-        allPending
-          ? loadPendingBranchCommission(supabase, sabinagisaBranchKey)
+        allTime
+          ? loadAllTimeBranchCommission(supabase, sabinagisaBranchKey)
             .then(distributions => ({ distributions, hourlyCommissions: [] }))
-          : paymentHistory
-            ? { distributions: [], hourlyCommissions: [] }
-            : loadCommissionEntries(supabase, dateFrom, dateTo, isOwner ? undefined : staff.id),
-        allPending ? [] : loadCommissionPayoutHistory(supabase, paymentHistory ? historyFrom : dateFrom, paymentHistory ? historyTo : dateTo, {
+          : loadCommissionEntries(supabase, dateFrom, dateTo, isOwner ? undefined : staff.id),
+        loadCommissionPayoutHistory(supabase, dateFrom, dateTo, {
           staffId: isOwner ? undefined : staff.id,
-          branchKey: paymentHistory ? sabinagisaBranchKey : undefined,
+          branchKey: allTime ? sabinagisaBranchKey : undefined,
+          allTime,
         }),
         supabase.from('branches').select('id,key,name').order('name'),
         isOwner ? supabase.from('staff_admin_directory').select('id,phone,avatar_url') : Promise.resolve({ data: [], error: null }),
@@ -76,17 +70,14 @@ export default function CommissionPayouts() {
       setPayouts(payoutResult)
       setBranches(branchResult.data || [])
       setStaffDirectory(directoryResult.data || [])
-      setLoadedScope(dataScope)
+      setLoadedAllTime(allTime)
     } catch (error) {
       console.error('[Ghost Lab] Commission data failed to load:', error)
-      if (requestNumber === latestLoad.current) {
-        setLoadedScope(null)
-        setError(`โหลดข้อมูลค่าคอมไม่สำเร็จ: ${error.message || 'กรุณาลองอีกครั้ง'}`)
-      }
+      if (requestNumber === latestLoad.current) setError(`โหลดข้อมูลค่าคอมไม่สำเร็จ: ${error.message || 'กรุณาลองอีกครั้ง'}`)
     } finally {
       if (requestNumber === latestLoad.current) setLoading(false)
     }
-  }, [staff?.id, isOwner, dateFrom, dateTo, allPending, paymentHistory, historyFrom, historyTo, dataScope])
+  }, [staff?.id, isOwner, dateFrom, dateTo, allTime])
 
   useEffect(() => { load() }, [load])
 
@@ -139,7 +130,7 @@ export default function CommissionPayouts() {
 
   const matching = grouped.filter(group => {
     const branchMatch = branchFilter === 'all' || group.branchKey === branchFilter
-    const statusMatch = allPending ? group.outstanding > 0 : statusFilter === 'all' || group.status === statusFilter
+    const statusMatch = statusFilter === 'all' || group.status === statusFilter
     const query = search.trim().toLocaleLowerCase()
     const searchMatch = !query || `${group.name} ${group.phone} ${group.branch}`.toLocaleLowerCase().includes(query)
     return branchMatch && statusMatch && searchMatch
@@ -156,20 +147,17 @@ export default function CommissionPayouts() {
   const topPending = [...pendingGroups].sort((a, b) => b.outstanding - a.outstanding).slice(0, 3)
   const branchGroups = branches.map(branch => ({ ...branch, rows: matching.filter(group => group.branchKey === branch.key) })).filter(branch => branch.rows.length)
   const nextPayout = [...pendingGroups].sort((a, b) => b.outstanding - a.outstanding)[0]
-  const historyQuery = search.trim().toLocaleLowerCase()
-  const historyRows = paymentHistory && historyQuery
-    ? payouts.filter(payout => {
-      const phone = staffDirectory.find(employee => employee.id === payout.staff_id)?.phone
-      return `${payout.staff?.name_en || ''} ${phone || ''} ${payout.branches?.name || ''}`.toLocaleLowerCase().includes(historyQuery)
-    })
-    : payouts
+  const visiblePayouts = isSabinagisa ? payouts.filter(payout => payout.branches?.key === sabinagisaBranchKey) : payouts
 
   function changeBranch(event) {
+    setUseAllTime(false)
     setBranchFilter(event.target.value)
-    setSabinagisaView('pending')
   }
-  const visibleFrom = paymentHistory ? historyFrom : dateFrom
-  const visibleTo = paymentHistory ? historyTo : dateTo
+
+  function changeDate(setDate, value) {
+    setUseAllTime(false)
+    setDate(value)
+  }
 
   async function copyPhone(phone) {
     if (!phone) return
@@ -215,41 +203,43 @@ export default function CommissionPayouts() {
   }
 
   return <main className="commission-console">
-    <header className="commission-console__hero"><div><span>OPERATIONS WORKSPACE</span><h1>ค่าคอม & การจ่าย</h1><p>Commission Payouts · ตรวจสอบยอดค้างและประวัติการจ่าย</p></div><div className="commission-console__hero-meta"><span>{allPending ? 'รวมยอดค้างจากทุกเดือน' : `${visibleFrom} — ${visibleTo}`}</span><strong><span /> ระบบปกติ</strong></div></header>
+    <header className="commission-console__hero"><div><span>OPERATIONS WORKSPACE</span><h1>ค่าคอม & การจ่าย</h1><p>Commission Payouts · ตรวจสอบยอดค้างและประวัติการจ่าย</p></div><div className="commission-console__hero-meta"><span>{allTime ? 'ทุกช่วงเวลา' : `${dateFrom} — ${dateTo}`}</span><strong><span /> ระบบปกติ</strong></div></header>
     {error && <div className="commission-console__error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label="ปิด"><X size={15} /></button></div>}
     {notice && <div className="commission-console__notice" role="status"><CheckCircle2 size={16} />{notice}</div>}
 
     {isOwner && <>
-      {isSabinagisa && <div className="commission-console__views" role="group" aria-label="รายการค่าคอม SABINAGISA">
-        <button type="button" aria-pressed={allPending} onClick={() => setSabinagisaView('pending')}><Wallet size={16} /> ยอดค้างทั้งหมด</button>
-        <button type="button" aria-pressed={paymentHistory} onClick={() => setSabinagisaView('history')}><History size={16} /> ประวัติการจ่าย</button>
-      </div>}
-      {dataReady && !paymentHistory && <section className={`commission-console__metrics${allPending ? ' is-pending-view' : ''}`}>
+      {visibleData && <section className="commission-console__metrics">
         <Metric Icon={CircleDollarSign} tone="orange" label="ยอดรอจ่ายทั้งหมด" value={money(totals.outstanding)} detail={`${scopedGroups.reduce((sum, group) => sum + group.bills, 0).toLocaleString()} รายการค่าคอม`} />
         <Metric Icon={Users} tone="orange" label="พนักงานรอรับ" value={`${totals.people.toLocaleString()} คน`} detail="จากผู้รับค่าคอมทั้งหมด" />
         <Metric Icon={FileText} tone="amber" label="บิลที่ยังไม่จ่ายค่าคอม" value={`${totals.bills.toLocaleString()} บิล`} detail="นับบิลที่มีค่าคอมค้าง" />
-        {!allPending && <Metric Icon={CheckCircle2} tone="green" label="จ่ายแล้วในช่วงนี้" value={money(totals.paid)} detail={`${payouts.length.toLocaleString()} รายการจ่าย`} />}
+        <Metric Icon={CheckCircle2} tone="green" label={allTime ? 'จ่ายแล้วทุกช่วงเวลา' : 'จ่ายแล้วในช่วงนี้'} value={money(totals.paid)} detail={`${visiblePayouts.length.toLocaleString()} รายการจ่าย`} />
       </section>}
-      <section className={`commission-console__filters${isSabinagisa ? ' is-sabinagisa-view' : ''}`}>
+      <section className="commission-console__filters">
         <label className="commission-console__search"><Search size={17} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="ค้นหาพนักงาน, รหัส IC, หรือสาขา..." /></label>
-        {!allPending && <label className="commission-console__date"><CalendarDays size={16} /><input type="date" aria-label={paymentHistory ? 'วันที่เริ่มของประวัติการจ่าย' : 'วันที่เริ่ม'} value={visibleFrom} onChange={event => (paymentHistory ? setHistoryFrom : setDateFrom)(event.target.value)} /><span>—</span><input type="date" aria-label={paymentHistory ? 'วันที่สิ้นสุดของประวัติการจ่าย' : 'วันที่สิ้นสุด'} value={visibleTo} onChange={event => (paymentHistory ? setHistoryTo : setDateTo)(event.target.value)} /></label>}
+        <div className={`commission-console__date${isSabinagisa ? ' has-all-time' : ''}`} role="group" aria-label="ช่วงวันที่">
+          <div className={`commission-console__date-range${allTime ? ' is-inactive' : ''}`}>
+            <CalendarDays size={16} />
+            <input type="date" aria-label="วันที่เริ่ม" value={dateFrom} onChange={event => changeDate(setDateFrom, event.target.value)} />
+            <span>—</span>
+            <input type="date" aria-label="วันที่สิ้นสุด" value={dateTo} onChange={event => changeDate(setDateTo, event.target.value)} />
+          </div>
+          {isSabinagisa && <button className="commission-console__all-time" type="button" aria-pressed={allTime} onClick={() => setUseAllTime(value => !value)}>ทุกช่วงเวลา</button>}
+        </div>
         <label className="commission-console__select"><Store size={15} /><select aria-label="สาขา" value={branchFilter} onChange={changeBranch}><option value="all">ทุกสาขา</option>{branches.map(branch => <option key={branch.id} value={branch.key}>{branch.name}</option>)}</select><ChevronDown size={14} /></label>
-        {!isSabinagisa && <label className="commission-console__select"><ListFilter size={15} /><select aria-label="สถานะ" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">ทุกสถานะ</option><option value="pending">รอจ่าย</option><option value="partial">จ่ายบางส่วน</option><option value="paid">จ่ายแล้ว</option></select><ChevronDown size={14} /></label>}
-        {!paymentHistory && <label className="commission-console__select commission-console__sort"><ArrowDownWideNarrow size={15} /><select aria-label="เรียงลำดับ" value={sortOrder} onChange={event => setSortOrder(event.target.value)}><option value="largest">ยอดค้างมาก → น้อย</option><option value="smallest">ยอดค้างน้อย → มาก</option><option value="name">ชื่อพนักงาน</option></select><ChevronDown size={14} /></label>}
+        <label className="commission-console__select"><ListFilter size={15} /><select aria-label="สถานะ" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">ทุกสถานะ</option><option value="pending">รอจ่าย</option><option value="partial">จ่ายบางส่วน</option><option value="paid">จ่ายแล้ว</option></select><ChevronDown size={14} /></label>
+        <label className="commission-console__select commission-console__sort"><ArrowDownWideNarrow size={15} /><select aria-label="เรียงลำดับ" value={sortOrder} onChange={event => setSortOrder(event.target.value)}><option value="largest">ยอดค้างมาก → น้อย</option><option value="smallest">ยอดค้างน้อย → มาก</option><option value="name">ชื่อพนักงาน</option></select><ChevronDown size={14} /></label>
       </section>
-      {!dataReady && loading && <p className="commission-console__empty panel" role="status">กำลังโหลดข้อมูลค่าคอม…</p>}
-      {!dataReady && !loading && <div className="commission-console__empty panel"><button type="button" className="commission-console__details-button" onClick={load}>โหลดข้อมูลอีกครั้ง</button></div>}
-      {dataReady && paymentHistory && <PaymentHistory rows={historyRows} searching={Boolean(historyQuery)} />}
-      {dataReady && !paymentHistory && <>
-      <section className="commission-console__workspace"><div className="commission-console__tables">{branchGroups.map(branch => <BranchTable key={branch.id} branch={branch} rows={branch.rows} pendingOnly={allPending} onPay={(group, type) => { setSelected({ group, type }); setBonus(''); setReference(''); setNote(''); setError('') }} onDetails={setDetails} onCopy={copyPhone} copied={copied} />)}{!branchGroups.length && <div className="commission-console__empty panel"><CheckCircle2 size={28} /><strong>{grouped.length ? 'ไม่พบรายการตามตัวกรอง' : allPending ? 'ไม่มีค่าคอมค้างจ่าย' : 'ไม่มีรายการค่าคอมในช่วงวันที่นี้'}</strong>{!allPending && <span>ลองเปลี่ยนสาขา สถานะ หรือช่วงวันที่</span>}</div>}</div>
+      {!visibleData && (loading
+        ? <p className="commission-console__empty panel" role="status">กำลังโหลดข้อมูลค่าคอม…</p>
+        : <div className="commission-console__empty panel"><button type="button" className="commission-console__details-button" onClick={load}>โหลดข้อมูลอีกครั้ง</button></div>)}
+      {visibleData && <section className="commission-console__workspace"><div className="commission-console__tables">{branchGroups.map(branch => <BranchTable key={branch.id} branch={branch} rows={branch.rows} loading={loading} onPay={(group, type) => { setSelected({ group, type }); setBonus(''); setReference(''); setNote(''); setError('') }} onDetails={setDetails} onCopy={copyPhone} copied={copied} />)}{!loading && !branchGroups.length && <div className="commission-console__empty panel"><CheckCircle2 size={28} /><strong>{grouped.length ? 'ไม่พบรายการตามตัวกรอง' : 'ไม่มีรายการค่าคอมในช่วงวันที่นี้'}</strong><span>ลองเปลี่ยนสาขา สถานะ หรือช่วงวันที่</span></div>}</div>
         <aside className="commission-console__side">
           <section className="commission-console__side-card"><div className="commission-console__side-head"><span><Users size={18} /><b>Top Pending</b></span><small>พนักงานที่มียอดรอจ่ายสูงสุด</small></div>{topPending.length ? topPending.map((row,index) => <div className="commission-console__top-row" key={`${row.staffId}-${row.branchKey}`}><span className="commission-console__rank">{index + 1}</span><Avatar name={row.name} src={row.avatar} /><span className="commission-console__top-name"><strong>{row.name}</strong><small>{row.branch}</small></span><b>{money(row.outstanding)}</b></div>) : <p className="commission-console__side-empty">ไม่มีค่าคอมค้างจ่าย</p>}</section>
-          <section className="commission-console__next"><div className="commission-console__side-head"><span><CalendarDays size={18} /><b>รอบจ่ายถัดไป</b></span></div><div className="commission-console__next-inner"><span className="commission-console__next-icon"><Clock3 size={23} /></span><div><strong>{nextPayout ? 'ยอดที่รอจ่ายอยู่' : 'ไม่มีรายการรอจ่าย'}</strong><small>{nextPayout ? `${pendingGroups.length} คน · ${totals.bills} บิลที่ยังไม่จ่าย` : allPending ? 'ไม่มีค่าคอมค้างจากเดือนก่อน' : 'ค่าคอมในช่วงนี้ถูกจ่ายครบแล้ว'}</small><b>{money(totals.outstanding)}</b></div></div><p>การจ่ายจะเกิดขึ้นเมื่อ Owner บันทึกรายการจ่าย</p></section>
-          {!allPending && <section className="commission-console__side-card"><div className="commission-console__side-head"><span><History size={18} /><b>ประวัติการจ่ายล่าสุด</b></span><small>{payouts.length} รายการ</small></div>{payouts.slice(0, 6).map(payout => <div className="commission-console__history-row" key={payout.id}><Avatar name={isOwner ? payout.staff?.name_en : payout.payer?.name_en} src={isOwner ? payout.staff?.avatar_url : ''} /><span><strong>{isOwner ? payout.staff?.name_en || 'พนักงาน' : `จ่ายโดย ${payout.payer?.name_en || 'Owner'}`}</strong><small>{payout.branches?.name || '—'} · {new Date(payout.paid_at).toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: 'numeric' })}</small></span><b>{money(payout.total_amount)}</b></div>)}{!payouts.length && <p className="commission-console__side-empty">ยังไม่มีประวัติในช่วงวันที่นี้</p>}</section>}
+          <section className="commission-console__next"><div className="commission-console__side-head"><span><CalendarDays size={18} /><b>รอบจ่ายถัดไป</b></span></div><div className="commission-console__next-inner"><span className="commission-console__next-icon"><Clock3 size={23} /></span><div><strong>{nextPayout ? 'ยอดที่รอจ่ายอยู่' : 'ไม่มีรายการรอจ่าย'}</strong><small>{nextPayout ? `${pendingGroups.length} คน · ${totals.bills} บิลที่ยังไม่จ่าย` : 'ค่าคอมในช่วงนี้ถูกจ่ายครบแล้ว'}</small><b>{money(totals.outstanding)}</b></div></div><p>การจ่ายจะเกิดขึ้นเมื่อ Owner บันทึกรายการจ่าย</p></section>
+          <section className="commission-console__side-card"><div className="commission-console__side-head"><span><History size={18} /><b>ประวัติการจ่ายล่าสุด</b></span><small>{visiblePayouts.length} รายการ</small></div>{visiblePayouts.slice(0, 6).map(payout => <div className="commission-console__history-row" key={payout.id}><Avatar name={isOwner ? payout.staff?.name_en : payout.payer?.name_en} src={isOwner ? payout.staff?.avatar_url : ''} /><span><strong>{isOwner ? payout.staff?.name_en || 'พนักงาน' : `จ่ายโดย ${payout.payer?.name_en || 'Owner'}`}</strong><small>{payout.branches?.name || '—'} · {new Date(payout.paid_at).toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: 'numeric' })}</small></span><b>{money(payout.total_amount)}</b></div>)}{!visiblePayouts.length && <p className="commission-console__side-empty">ยังไม่มีประวัติในช่วงวันที่นี้</p>}</section>
         </aside>
-      </section>
+      </section>}
       <footer className="commission-console__notice-bar"><CircleDollarSign size={17} /><span>สำหรับทีมการเงิน: กรุณาตรวจสอบยอดบิลและค่าคอมก่อนดำเนินการจ่าย ระบบบันทึกการจ่ายจากรายการผู้รับที่อยู่ใน snapshot ของแต่ละบิล</span></footer>
-      </>}
     </>}
 
     {!isOwner && <StaffCommissionView distributions={distributions} hourlyCommissions={hourlyCommissions} payouts={payouts} loading={loading} acknowledging={acknowledging} onAcknowledge={acknowledge} dateFrom={dateFrom} dateTo={dateTo} setDateFrom={setDateFrom} setDateTo={setDateTo} />}
@@ -261,31 +251,9 @@ export default function CommissionPayouts() {
 
 function Metric({ Icon, tone, label, value, detail }) { return <article className={`commission-console__metric is-${tone}`}><span className="commission-console__metric-icon"><Icon size={24} strokeWidth={2} /></span><div><small>{label}</small><strong>{value}</strong><em>{detail}</em></div></article> }
 
-function PaymentHistory({ rows, searching }) {
-  const total = rows.reduce((sum, payout) => sum + Number(payout.total_amount || 0), 0)
-  return <section className="commission-console__branch commission-console__branch--chill">
-    <header>
-      <span><History size={19} /><span><strong>ประวัติการจ่าย SABINAGISA</strong><small>{rows.length.toLocaleString()} รายการ</small></span></span>
-      <div><small>ยอดจ่ายในรายการที่แสดง</small><b>{money(total)}</b></div>
-    </header>
-    {rows.length ? <div className="commission-console__table-scroll">
-      <table>
-        <thead><tr><th>วันที่จ่าย</th><th>พนักงาน</th><th>จำนวนบิล</th><th>ยอดจ่าย (¥)</th><th>เลขอ้างอิงการโอน</th></tr></thead>
-        <tbody>{rows.map(payout => <tr key={payout.id}>
-          <td>{dateKey(payout.paid_at)}</td>
-          <td><span className="commission-console__employee"><Avatar name={payout.staff?.name_en} src={payout.staff?.avatar_url} /><strong>{payout.staff?.name_en || 'พนักงาน'}</strong></span></td>
-          <td>{payout.bill_count ?? '—'}</td>
-          <td><strong className="commission-console__amount">{money(payout.total_amount)}</strong></td>
-          <td>{payout.transfer_reference || '—'}</td>
-        </tr>)}</tbody>
-      </table>
-    </div> : <p className="commission-console__empty">{searching ? 'ไม่พบรายการตามคำค้น' : 'ยังไม่มีประวัติในช่วงวันที่นี้'}</p>}
-  </section>
-}
-
-function BranchTable({ branch, rows, pendingOnly, onPay, onDetails, onCopy, copied }) {
+function BranchTable({ branch, rows, loading, onPay, onDetails, onCopy, copied }) {
   const totalPending = rows.reduce((sum, row) => sum + row.outstanding, 0)
-  return <section className={`commission-console__branch commission-console__branch--${branch.key}`}><header><span><Store size={19} /><span><strong>{branch.name}</strong><small>{branch.key === 'chill' ? 'SABINAGISA · RESTAURANT' : branch.key === 'garage' ? 'GHOST LAB GARAGE' : 'GHOST GROUP'}</small></span></span><div><small>ยอดรวมที่รอจ่ายสาขานี้</small><b>{money(totalPending)}</b></div></header><div className="commission-console__table-scroll"><table><thead><tr><th>#</th><th>พนักงาน</th><th>รหัส IC</th><th>{pendingOnly ? 'บิลค้าง' : 'จำนวนงาน'}</th><th>{pendingOnly ? 'ยอดขายของบิลค้าง (¥)' : 'ยอดขาย (¥)'}</th><th>{pendingOnly ? 'ค่าคอมค้าง (¥)' : 'ค่าคอมรวม (¥)'}</th>{!pendingOnly && <th>สถานะ</th>}<th>จัดการ</th></tr></thead><tbody>{rows.map((row,index) => <tr key={`${row.staffId}-${row.branchKey}`}><td>{index + 1}</td><td><span className="commission-console__employee"><Avatar name={row.name} src={row.avatar} /><strong>{row.name}</strong></span></td><td>{row.phone ? <button type="button" className="commission-console__ic" onClick={() => onCopy(row.phone)} title="คัดลอกรหัส IC">{copied === row.phone ? <><Check size={12} /> คัดลอกแล้ว</> : row.phone}</button> : <small className="commission-console__no-ic">ยังไม่มีเบอร์ IC</small>}</td><td>{row.bills > 0 && <span>{row.bills.toLocaleString()} บิล</span>}{row.hourlyEntries.length > 0 && <small className="commission-console__outstanding">{row.bills > 0 ? ' · ' : ''}{row.hourlyEntries.length} ชม.</small>}</td><td>{money(row.sales)}</td><td><strong className="commission-console__amount">{money(row.total)}</strong>{!pendingOnly && row.outstanding > 0 && <small className="commission-console__outstanding">ค้าง {money(row.outstanding)}</small>}{row.entries.length > 0 && row.hourlyEntries.length > 0 && <small className="commission-console__outstanding">บิล {money(row.entries.reduce((sum, entry) => sum + Number(entry.amount || 0), 0))} · ชม. {money(row.hourlyEntries.reduce((sum, entry) => sum + Number(entry.amount || 0), 0))}</small>}</td>{!pendingOnly && <td><StatusBadge status={row.status} /></td>}<td><span className="commission-console__actions">{row.unpaidEntries.length > 0 && <button type="button" className="commission-console__pay-button" onClick={() => onPay(row, 'bills')}><Wallet size={14} /> จ่ายบิล</button>}{row.unpaidHourlyEntries.length > 0 && <button type="button" className="commission-console__pay-button" onClick={() => onPay(row, 'hourly')}><Wallet size={14} /> จ่ายชั่วโมง</button>}<button type="button" className="commission-console__details-button" onClick={() => onDetails(row)} title="ดูรายละเอียด"><Eye size={15} /><span>รายละเอียด</span></button></span></td></tr>)}</tbody></table></div></section>
+  return <section className={`commission-console__branch commission-console__branch--${branch.key}`}><header><span><Store size={19} /><span><strong>{branch.name}</strong><small>{branch.key === 'chill' ? 'SABINAGISA · RESTAURANT' : branch.key === 'garage' ? 'GHOST LAB GARAGE' : 'GHOST GROUP'}</small></span></span><div><small>ยอดรวมที่รอจ่ายสาขานี้</small><b>{money(totalPending)}</b></div></header><div className="commission-console__table-scroll"><table><thead><tr><th>#</th><th>พนักงาน</th><th>รหัส IC</th><th>จำนวนงาน</th><th>ยอดขาย (¥)</th><th>ค่าคอมรวม (¥)</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>{rows.map((row,index) => <tr key={`${row.staffId}-${row.branchKey}`}><td>{index + 1}</td><td><span className="commission-console__employee"><Avatar name={row.name} src={row.avatar} /><strong>{row.name}</strong></span></td><td>{row.phone ? <button type="button" className="commission-console__ic" onClick={() => onCopy(row.phone)} title="คัดลอกรหัส IC">{copied === row.phone ? <><Check size={12} /> คัดลอกแล้ว</> : row.phone}</button> : <small className="commission-console__no-ic">ยังไม่มีเบอร์ IC</small>}</td><td>{row.bills > 0 && <span>{row.bills.toLocaleString()} บิล</span>}{row.hourlyEntries.length > 0 && <small className="commission-console__outstanding">{row.bills > 0 ? ' · ' : ''}{row.hourlyEntries.length} ชม.</small>}</td><td>{money(row.sales)}</td><td><strong className="commission-console__amount">{money(row.total)}</strong>{row.outstanding > 0 && <small className="commission-console__outstanding">ค้าง {money(row.outstanding)}</small>}{row.entries.length > 0 && row.hourlyEntries.length > 0 && <small className="commission-console__outstanding">บิล {money(row.entries.reduce((sum, entry) => sum + Number(entry.amount || 0), 0))} · ชม. {money(row.hourlyEntries.reduce((sum, entry) => sum + Number(entry.amount || 0), 0))}</small>}</td><td><StatusBadge status={row.status} /></td><td><span className="commission-console__actions">{row.unpaidEntries.length > 0 && <button type="button" className="commission-console__pay-button" onClick={() => onPay(row, 'bills')}><Wallet size={14} /> จ่ายบิล</button>}{row.unpaidHourlyEntries.length > 0 && <button type="button" className="commission-console__pay-button" onClick={() => onPay(row, 'hourly')}><Wallet size={14} /> จ่ายชั่วโมง</button>}<button type="button" className="commission-console__details-button" onClick={() => onDetails(row)} title="ดูรายละเอียด"><Eye size={15} /><span>รายละเอียด</span></button></span></td></tr>)}</tbody></table>{loading && <div className="commission-console__loading">กำลังโหลดข้อมูลค่าคอม…</div>}</div></section>
 }
 
 function StatusBadge({ status }) {
