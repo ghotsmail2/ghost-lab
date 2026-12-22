@@ -329,7 +329,7 @@ function NewBillTab({ branch, title, staff }) {
 
   async function submitBill(confirmedWithoutAttendance = false) {
     if (isGarageTechnician && displayTotal > 0 && garageCommissionLoading) return
-    if (!pendingCheckout && branch.key === 'chill' && !isOnShift && !confirmedWithoutAttendance) {
+    if (!pendingCheckout && branch.key === 'chill' && !isOnShift && confirmedWithoutAttendance !== true) {
       setShowAttendanceConfirm(true)
       return
     }

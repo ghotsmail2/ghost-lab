@@ -36,7 +36,7 @@ test('60-second verification is supported while the final scheduled timeout stay
 })
 
 test('SABINAGISA confirms before an unclocked bill and still lets the cashier proceed intentionally', () => {
-  const attendanceGuard = pos.indexOf("branch.key === 'chill' && !isOnShift && !confirmedWithoutAttendance")
+  const attendanceGuard = pos.indexOf("branch.key === 'chill' && !isOnShift && confirmedWithoutAttendance !== true")
   const emptyBillGuard = pos.indexOf('if (!pendingCheckout && cart.length === 0)')
   assert.ok(attendanceGuard >= 0 && attendanceGuard < emptyBillGuard, 'attendance warning must appear before empty-cart validation')
   assert.match(pos, /อย่าลืมเข้างานนะ เดี๋ยวไม่ได้ค่าคอม/)

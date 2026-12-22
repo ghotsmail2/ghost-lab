@@ -1,3 +1,5 @@
+import { kitchenStates, billStates, activeSince } from './chill-queue.js'
+
 const SUPABASE_URL = '__SUPABASE_URL__'
 const SUPABASE_ANON_KEY = '__SUPABASE_ANON_KEY__'
 const KITCHEN_PATH = '/chill/kitchen'
@@ -41,11 +43,6 @@ function bangkokDateParts() {
 export function orderAlertDayKey() {
   const { year, month, day } = bangkokDateParts()
   return `${year}-${month}-${day}`
-}
-
-function todayStartIso() {
-  const { year, month, day } = bangkokDateParts()
-  return new Date(`${year}-${month}-${day}T00:00:00+07:00`).toISOString()
 }
 
 function mutedStorageKey() {
@@ -123,10 +120,9 @@ async function loadPendingOrderCount(session, branchId) {
   const response = await restGet('bills', [
     ['select', 'id'],
     ['branch_id', `eq.${branchId}`],
-    ['kitchen_status', 'not.is.null'],
-    ['kitchen_status', 'neq.served'],
-    ['kitchen_status', 'neq.cancelled'],
-    ['created_at', `gte.${todayStartIso()}`],
+    ['kitchen_status', `in.(${kitchenStates.join(',')})`],
+    ['status', `in.(${billStates.join(',')})`],
+    ['created_at', `gte.${activeSince()}`],
   ], session, { count: true })
 
   const contentRange = response.headers.get('content-range') || ''
