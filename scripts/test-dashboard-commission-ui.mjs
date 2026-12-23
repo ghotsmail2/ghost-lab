@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createClient } from '@supabase/supabase-js'
+import { loadDailyExpenses } from '../src/lib/daily-expenses.js'
 import { loadAllTimeBranchCommission, loadCommissionEntries, loadCommissionPayoutHistory, summarizePendingCommission } from '../src/lib/commission-payouts.js'
 
 const pos = await readFile(new URL('../src/pages/POSPage.jsx', import.meta.url), 'utf8')
@@ -64,6 +65,47 @@ test('Login brand cards switch teams in place and clear the previous profile sel
 test('recovered Stock, Expenses, Daily Summary and Commission pages use React classic JSX factory', () => {
   assert.equal((builder.match(/jsxFactory: 'React\.createElement'/g) || []).length, 4)
   assert.doesNotMatch(builder, /jsxFactory: 'e\.jsx'/)
+})
+
+test('Daily Closing counts restaurant expenses by Bangkok payment day and preserves Garage creation day', async () => {
+  const branches = [{ id: 'chill-id', key: 'chill' }, { id: 'garage-id', key: 'garage' }]
+  const start = '2026-12-21T17:00:00.000Z'
+  const end = '2026-12-22T16:59:59.999Z'
+  const next = '2026-12-22T17:00:00.000Z'
+  const requests = []
+  const client = createClient('https://example.test', 'test-key', {
+    auth: { persistSession: false },
+    global: { fetch: async request => {
+      const filters = new URL(request.url || request).searchParams
+      requests.push(filters)
+      if (filters.get('branch_id') === 'eq.chill-id') {
+        assert.equal(filters.get('status'), 'eq.paid')
+        assert.equal(filters.has('created_at'), false)
+        assert.equal(filters.get('or'), `(and(paid_at.gte.${start},paid_at.lt.${next}),and(paid_at.is.null,created_at.gte.${start},created_at.lt.${next}))`)
+        return Response.json([
+          { id: 'cross-day', amount: 100000, status: 'paid', branch_id: 'chill-id', created_at: '2026-12-20T10:00:00Z', paid_at: '2026-12-22T06:00:00Z' },
+          { id: 'legacy', amount: 2000, status: 'paid', branch_id: 'chill-id', created_at: start, paid_at: null },
+        ])
+      }
+      assert.deepEqual(filters.getAll('created_at'), [`gte.${start}`, `lte.${end}`])
+      assert.equal(filters.has('status'), false)
+      if (!filters.has('branch_id')) assert.equal(filters.get('or'), '(branch_id.neq.chill-id,branch_id.is.null)')
+      return Response.json([{ id: 'garage', amount: 3000, branch_id: 'garage-id', created_at: start }])
+    } },
+  })
+  const owner = await loadDailyExpenses(client, branches, null, start, end)
+  assert.deepEqual(owner.data.map(row => row.id), ['garage', 'cross-day', 'legacy'])
+  assert.equal(owner.data[1].restaurant_paid_date, '2026-12-22T06:00:00Z')
+  assert.equal(owner.data[2].restaurant_paid_date, start)
+  assert.equal(owner.data[0].restaurant_paid_date, undefined)
+  requests.length = 0
+  await loadDailyExpenses(client, [branches[0]], 'chill-id', start, end)
+  assert.equal(requests.length, 1)
+  requests.length = 0
+  await loadDailyExpenses(client, [branches[1]], 'garage-id', start, end)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].get('branch_id'), 'eq.garage-id')
+  assert.equal(requests[0].has('or'), false)
 })
 
 test('Daily Closing Console source is used by production and keeps close-day persistence disabled', () => {

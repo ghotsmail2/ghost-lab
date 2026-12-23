@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { loadDailyExpenses } from '../lib/daily-expenses.js'
 import { AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesColumnIncreasing, CheckCircle2, ChevronDown, Clock3, Coins, FileText, Package, Percent, ReceiptText, Store, Wallet, XCircle } from 'lucide-react'
 import './DailySummary.css'
 
@@ -39,15 +40,19 @@ export default function DailySummary() {
       const { start, end } = dayBounds(dateFrom, dateTo || dateFrom)
       let branchQuery = supabase.from('branches').select('id,key,name')
       let billQuery = supabase.from('bills').select('id,bill_number,total,commission,status,created_at,branch_id,branches:branch_id(key,name)').gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false })
-      let expenseQuery = supabase.from('expenses').select('id,description,amount,status,category,created_at,branch_id,branches:branch_id(key,name)').gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false })
       let stockQuery = supabase.from('stock_items').select('id,name,quantity,unit,low_stock_threshold,expires_at,branch_id,branches:branch_id(key,name)').order('quantity')
       if (!isOwner && staff.primary_branch) {
         branchQuery = branchQuery.eq('id', staff.primary_branch)
         billQuery = billQuery.eq('branch_id', staff.primary_branch)
-        expenseQuery = expenseQuery.eq('branch_id', staff.primary_branch)
         stockQuery = stockQuery.eq('branch_id', staff.primary_branch)
       }
-      const [branchResult, billResult, expenseResult, stockResult] = await Promise.all([branchQuery, billQuery, expenseQuery, stockQuery])
+      const branchResult = await branchQuery
+      if (branchResult.error) throw branchResult.error
+      const [billResult, expenseResult, stockResult] = await Promise.all([
+        billQuery,
+        loadDailyExpenses(supabase, branchResult.data || [], !isOwner && staff.primary_branch ? staff.primary_branch : null, start, end),
+        stockQuery,
+      ])
       if (!active) return
       if (branchResult.error || billResult.error || expenseResult.error || stockResult.error) {
         console.error('[Ghost Lab] Daily summary could not load all data:', branchResult.error, billResult.error, expenseResult.error, stockResult.error)
@@ -101,7 +106,7 @@ export default function DailySummary() {
   const cashDifference = countedCash === '' ? null : Number(countedCash || 0) - expectedCash
   const activity = [
     ...bills.map(row => ({ ...row, kind: 'bill', amount: Number(row.total || 0), title: 'รายได้ (บิล)' })),
-    ...expenses.map(row => ({ ...row, kind: 'expense', amount: -Number(row.amount || 0), title: 'ค่าใช้จ่าย' })),
+    ...expenses.map(row => ({ ...row, created_at: row.restaurant_paid_date || row.created_at, kind: 'expense', amount: -Number(row.amount || 0), title: 'ค่าใช้จ่าย' })),
     ...dayLedger.filter(row => row.entry_type === 'payroll' || row.entry_type === 'manual_adjustment').map(row => ({ ...row, kind: row.entry_type === 'payroll' ? 'commission' : 'adjustment', title: row.entry_type === 'payroll' ? 'ค่าคอมมิชชัน' : 'รายการปรับปรุง' })),
   ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 7)
   const formatDay = key => key ? new Date(`${key}T12:00:00+07:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
@@ -142,7 +147,7 @@ export default function DailySummary() {
       <p className="daily-closing__unavailable">ตอนนี้ระบบคำนวณส่วนต่างให้ตรวจสอบได้ แต่ยังไม่บันทึกยอดนับจริงหรือสถานะปิดวัน</p>
     </section>}
     <section className="daily-closing__lower">
-      <article className="daily-closing__panel" id="daily-activity"><div className="daily-closing__panel-heading"><span><FileText size={19} /><span><strong>รายการเคลื่อนไหววันนี้</strong><small>Daily Activity · ล่าสุด</small></span></span><b>{activity.length} รายการ</b></div><div className="daily-closing__activity-head"><span>เวลา</span><span>สาขา</span><span>ประเภท</span><span>จำนวนเงิน</span><span>หมายเหตุ</span></div>{activity.map((row,index) => <div className="daily-closing__activity" key={`${row.kind}-${row.id || index}`}><time>{new Date(row.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</time><span>{row.branches?.name || 'ส่วนกลาง'}</span><span className={`daily-closing__activity-kind is-${row.kind}`}><ActivityIcon kind={row.kind} />{row.title}</span><b className={row.amount < 0 ? 'is-negative' : 'is-positive'}>{money(Math.abs(row.amount))}</b><span>{row.kind === 'bill' ? `บิล ${row.bill_number || ''}` : row.description || '—'}</span></div>)}{!loading && activity.length === 0 && <p className="daily-closing__empty">ไม่มีรายการในวันที่เลือก</p>}{loading && <p className="daily-closing__empty">กำลังโหลดข้อมูล…</p>}</article>
+      <article className="daily-closing__panel" id="daily-activity"><div className="daily-closing__panel-heading"><span><FileText size={19} /><span><strong>รายการเคลื่อนไหววันนี้</strong><small>Daily Activity · ล่าสุด</small></span></span><b>{activity.length} รายการ</b></div><div className="daily-closing__activity-head"><span>เวลา</span><span>สาขา</span><span>ประเภท</span><span>จำนวนเงิน</span><span>หมายเหตุ</span></div>{activity.map((row,index) => <div className="daily-closing__activity" key={`${row.kind}-${row.id || index}`}><time>{new Date(row.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', ...(row.restaurant_paid_date ? { timeZone: 'Asia/Bangkok' } : {}) })}</time><span>{row.branches?.name || 'ส่วนกลาง'}</span><span className={`daily-closing__activity-kind is-${row.kind}`}><ActivityIcon kind={row.kind} />{row.title}</span><b className={row.amount < 0 ? 'is-negative' : 'is-positive'}>{money(Math.abs(row.amount))}</b><span>{row.kind === 'bill' ? `บิล ${row.bill_number || ''}` : row.description || '—'}</span></div>)}{!loading && activity.length === 0 && <p className="daily-closing__empty">ไม่มีรายการในวันที่เลือก</p>}{loading && <p className="daily-closing__empty">กำลังโหลดข้อมูล…</p>}</article>
       <article className="daily-closing__panel daily-closing__stock"><div className="daily-closing__panel-heading"><span><Package size={19} /><span><strong>แจ้งเตือนสต็อก</strong><small>Stock Alerts · ใกล้หมด / ใกล้หมดอายุ</small></span></span><b className={stockAlerts.length ? 'has-alert' : ''}>{stockAlerts.length} รายการ</b></div><div className="daily-closing__stock-head"><span>สินค้า</span><span>สาขา</span><span>คงเหลือ</span><span>สถานะ</span></div>{stockAlerts.slice(0, 6).map(item => { const low = Number(item.quantity) <= Number(item.low_stock_threshold || 0); return <div className="daily-closing__stock-row" key={item.id}><span><Package size={15} />{item.name}</span><span>{item.branches?.name || '—'}</span><b>{item.quantity} {item.unit || ''}</b><span className={low ? 'is-low' : 'is-expiring'}>{low ? 'ใกล้หมด' : 'ใกล้หมดอายุ'}</span></div> })}{!stockAlerts.length && <p className="daily-closing__empty">ไม่มีรายการสต็อกที่ต้องจัดการ</p>}</article>
     </section>
   </main>
