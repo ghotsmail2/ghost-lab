@@ -140,7 +140,7 @@ digest.update('commission-pool-helper').update(await readFile(commissionPoolHelp
 for (const file of ['src/components/ProfileCommissionSummary.jsx', 'src/pages/CommissionPayouts.jsx', 'src/lib/commission-payouts.js', 'src/lib/bangkokDate.js', 'src/lib/fetchAllPages.js']) {
   digest.update(file).update(await readFile(path.join(projectRoot, file)))
 }
-for (const file of ['src/pages/DailySummary.jsx', 'src/lib/daily-expenses.js']) {
+for (const file of ['src/pages/DailySummary.jsx', 'src/lib/daily-expenses.js', 'src/components/SabinagisaWeeklyClosing.jsx']) {
   digest.update(file).update(await readFile(path.join(projectRoot, file)))
 }
 const garageVehiclePricingHelper = path.join(projectRoot, 'src', 'lib', 'garage-vehicle-pricing.js')
@@ -1703,7 +1703,7 @@ dailyClosingSource = dailyClosingSource
   )
   .replace(
     '    <section className="daily-closing__lower">',
-    '    <WeeklyClosingPanel range={{ start: dateFrom, end: dateTo || dateFrom }} onRangeChange={({ start, end }) => { setDateFrom(start); setDateTo(end) }} staff={staff} />\n    <section className="daily-closing__lower">',
+    '    {!showRestaurantClosing && (!isOwner || branches.length > 0) && <WeeklyClosingPanel range={{ start: dateFrom, end: dateTo || dateFrom }} onRangeChange={({ start, end }) => { setDateFrom(start); setDateTo(end) }} staff={staff} />}\n    <section className="daily-closing__lower">',
   )
 if (!dailyClosingSource.includes('<WeeklyClosingPanel range={{ start: dateFrom')) {
   throw new Error('Maintained Daily Closing Console could not preserve the weekly closing workflow.')

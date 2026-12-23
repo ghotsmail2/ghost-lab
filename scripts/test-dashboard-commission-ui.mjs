@@ -9,6 +9,7 @@ const pos = await readFile(new URL('../src/pages/POSPage.jsx', import.meta.url),
 const expenses = await readFile(new URL('../src/pages/Expenses.jsx', import.meta.url), 'utf8')
 const expensesCss = await readFile(new URL('../src/pages/Expenses.css', import.meta.url), 'utf8')
 const dailySummary = await readFile(new URL('../src/pages/DailySummary.jsx', import.meta.url), 'utf8')
+const restaurantClosing = await readFile(new URL('../src/components/SabinagisaWeeklyClosing.jsx', import.meta.url), 'utf8')
 const dailySummaryCss = await readFile(new URL('../src/pages/DailySummary.css', import.meta.url), 'utf8')
 const stock = await readFile(new URL('../src/pages/Stock.jsx', import.meta.url), 'utf8')
 const stockCss = await readFile(new URL('../src/pages/Stock.css', import.meta.url), 'utf8')
@@ -116,6 +117,16 @@ test('Daily Closing Console source is used by production and keeps close-day per
   assert.match(dailySummary, /className="daily-closing__hero"/)
   assert.match(dailySummary, /className="daily-closing__close" disabled/)
   assert.match(dailySummary, /ยังไม่บันทึกยอดนับจริงหรือสถานะปิดวัน/)
+})
+
+test('restaurant weekly closing uses separate RPCs and requires counted cash', () => {
+  assert.match(dailySummary, /restaurantClosingMode, setRestaurantClosingMode\] = useState\(true\)/)
+  assert.match(dailySummary, /showRestaurantClosing && <SabinagisaWeeklyClosing/)
+  assert.match(builder, /!showRestaurantClosing && .*<WeeklyClosingPanel/)
+  assert.match(restaurantClosing, /rpc\('get_sabinagisa_weekly_preview'/)
+  assert.match(restaurantClosing, /rpc\('close_sabinagisa_weekly_period'/)
+  assert.match(restaurantClosing, /counted !== ''/)
+  assert.doesNotMatch(restaurantClosing, /reconcile_unlinked_commission_payouts|rpc\('close_weekly_period'/)
 })
 
 test('Commission payout page uses distribution snapshots and existing authorized payout/acknowledgement RPCs', () => {

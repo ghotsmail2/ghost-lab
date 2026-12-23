@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { loadDailyExpenses } from '../lib/daily-expenses.js'
+import SabinagisaWeeklyClosing from '../components/SabinagisaWeeklyClosing.jsx'
 import { AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesColumnIncreasing, CheckCircle2, ChevronDown, Clock3, Coins, FileText, Package, Percent, ReceiptText, Store, Wallet, XCircle } from 'lucide-react'
 import './DailySummary.css'
 
@@ -25,7 +26,11 @@ export default function DailySummary() {
   const [loading, setLoading] = useState(true)
   const [countedCash, setCountedCash] = useState('')
   const [loadError, setLoadError] = useState('')
+  const [restaurantClosingMode, setRestaurantClosingMode] = useState(true)
   const isOwner = staff?.role === 'owner' || staff?.role === 'god'
+  const canSeeRestaurantClosing = branches.some(branch => branch.key === 'chill')
+    && (isOwner || branches.some(branch => branch.key === 'chill' && branch.id === staff?.primary_branch))
+  const showRestaurantClosing = canSeeRestaurantClosing && (!isOwner || restaurantClosingMode)
 
   useEffect(() => {
     let active = true
@@ -146,6 +151,11 @@ export default function DailySummary() {
       <div className="daily-closing__count-row"><label><span className="daily-closing__count-icon"><Banknote size={22} /></span><span><strong>ยอดเงินที่นับได้จริง</strong><small>Counted Cash</small></span><input inputMode="numeric" type="number" min="0" value={countedCash} onChange={event => setCountedCash(event.target.value)} placeholder="กรอกยอดที่นับได้" aria-label="ยอดเงินที่นับได้จริง" /></label><ArrowRight className="daily-closing__count-arrow" size={29} /><div className="daily-closing__difference"><span className="daily-closing__count-icon"><Clock3 size={22} /></span><span><strong>ส่วนต่าง</strong><small>Difference</small><b className={cashDifference === null ? '' : cashDifference === 0 ? 'is-balanced' : 'is-different'}>{cashDifference === null ? '—' : money(cashDifference)}</b></span>{cashDifference === 0 ? <div className="daily-closing__balanced"><CheckCircle2 size={22} /><span><strong>ยอดตรงกัน</strong><small>ตรวจสอบเรียบร้อย พร้อมสำหรับปิดวัน</small></span></div> : <div className="daily-closing__pending"><AlertTriangle size={19} /><span>{cashDifference === null ? 'กรอกยอดนับเงินจริงเพื่อดูส่วนต่าง' : 'ยอดยังไม่ตรง กรุณาตรวจสอบรายการ'}</span></div>}</div><button type="button" className="daily-closing__review" onClick={() => document.getElementById('daily-activity')?.scrollIntoView({ behavior: 'smooth' })}><ReceiptText size={17} /> ดูรายการ</button><button type="button" className="daily-closing__close" disabled title="หน้าปิดวันยังไม่บันทึกลงระบบ"><CheckCircle2 size={19} /> ปิดวัน <ArrowRight size={17} /></button></div>
       <p className="daily-closing__unavailable">ตอนนี้ระบบคำนวณส่วนต่างให้ตรวจสอบได้ แต่ยังไม่บันทึกยอดนับจริงหรือสถานะปิดวัน</p>
     </section>}
+    {isOwner && canSeeRestaurantClosing && <div style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <button type="button" className={restaurantClosingMode ? 'btn btn-primary' : 'btn'} onClick={() => setRestaurantClosingMode(true)}>ปิดรอบร้านอาหาร</button>
+      <button type="button" className={!restaurantClosingMode ? 'btn btn-primary' : 'btn'} onClick={() => setRestaurantClosingMode(false)}>ตรวจยอดระบบเดิม (รวมสาขา)</button>
+    </div>}
+    {showRestaurantClosing && <SabinagisaWeeklyClosing supabase={supabase} range={{ start: dateFrom, end: dateTo || dateFrom }} staff={staff} onRangeChange={({ start, end }) => { setDateFrom(start); setDateTo(end) }} />}
     <section className="daily-closing__lower">
       <article className="daily-closing__panel" id="daily-activity"><div className="daily-closing__panel-heading"><span><FileText size={19} /><span><strong>รายการเคลื่อนไหววันนี้</strong><small>Daily Activity · ล่าสุด</small></span></span><b>{activity.length} รายการ</b></div><div className="daily-closing__activity-head"><span>เวลา</span><span>สาขา</span><span>ประเภท</span><span>จำนวนเงิน</span><span>หมายเหตุ</span></div>{activity.map((row,index) => <div className="daily-closing__activity" key={`${row.kind}-${row.id || index}`}><time>{new Date(row.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', ...(row.restaurant_paid_date ? { timeZone: 'Asia/Bangkok' } : {}) })}</time><span>{row.branches?.name || 'ส่วนกลาง'}</span><span className={`daily-closing__activity-kind is-${row.kind}`}><ActivityIcon kind={row.kind} />{row.title}</span><b className={row.amount < 0 ? 'is-negative' : 'is-positive'}>{money(Math.abs(row.amount))}</b><span>{row.kind === 'bill' ? `บิล ${row.bill_number || ''}` : row.description || '—'}</span></div>)}{!loading && activity.length === 0 && <p className="daily-closing__empty">ไม่มีรายการในวันที่เลือก</p>}{loading && <p className="daily-closing__empty">กำลังโหลดข้อมูล…</p>}</article>
       <article className="daily-closing__panel daily-closing__stock"><div className="daily-closing__panel-heading"><span><Package size={19} /><span><strong>แจ้งเตือนสต็อก</strong><small>Stock Alerts · ใกล้หมด / ใกล้หมดอายุ</small></span></span><b className={stockAlerts.length ? 'has-alert' : ''}>{stockAlerts.length} รายการ</b></div><div className="daily-closing__stock-head"><span>สินค้า</span><span>สาขา</span><span>คงเหลือ</span><span>สถานะ</span></div>{stockAlerts.slice(0, 6).map(item => { const low = Number(item.quantity) <= Number(item.low_stock_threshold || 0); return <div className="daily-closing__stock-row" key={item.id}><span><Package size={15} />{item.name}</span><span>{item.branches?.name || '—'}</span><b>{item.quantity} {item.unit || ''}</b><span className={low ? 'is-low' : 'is-expiring'}>{low ? 'ใกล้หมด' : 'ใกล้หมดอายุ'}</span></div> })}{!stockAlerts.length && <p className="daily-closing__empty">ไม่มีรายการสต็อกที่ต้องจัดการ</p>}</article>
