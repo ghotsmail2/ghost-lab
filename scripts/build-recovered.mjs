@@ -1699,14 +1699,14 @@ dailyClosingSource = dailyClosingSource
   .replace(/^import ['"]\.\/DailySummary\.css['"];?\r?\n/m, '')
   .replace(/^import ['"]\.\/SalesReport\.css['"];?\r?\n/m, '')
   .replace(
-    'export default function DailySummary() {',
-    'import { WeeklyClosingPanel } from "./DailySummary-OhyJk4lZ.js"\nexport default function DailySummary() {',
+    "import SalesReport from './SalesReport.jsx'",
+    'import { WeeklyClosingPanel } from "./DailySummary-OhyJk4lZ.js"\nimport SalesReport from "./SalesReport.jsx"',
   )
   .replace(
     '    <section className="daily-closing__lower">',
     '    {!showRestaurantClosing && (!isOwner || branches.length > 0) && <WeeklyClosingPanel range={{ start: dateFrom, end: dateTo || dateFrom }} onRangeChange={({ start, end }) => { setDateFrom(start); setDateTo(end) }} staff={staff} />}\n    <section className="daily-closing__lower">',
   )
-if (!dailyClosingSource.includes('<WeeklyClosingPanel range={{ start: dateFrom')) {
+if (!dailyClosingSource.includes('import { WeeklyClosingPanel }') || !dailyClosingSource.includes('<WeeklyClosingPanel range={{ start: dateFrom')) {
   throw new Error('Maintained Daily Closing Console could not preserve the weekly closing workflow.')
 }
 const dailyClosingAsset = path.join(outputRoot, 'assets', release, 'DailyClosingConsole.js')

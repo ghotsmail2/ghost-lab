@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAuth } from '../context/AuthContext'
-import { supabase } from '../lib/supabase'
 
 const money = amount => '¥' + amount.toLocaleString('th-TH', { maximumFractionDigits: 2 })
 const time = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })
@@ -25,7 +23,7 @@ async function pages(query, active) {
   return rows
 }
 
-async function loadSales(start, end, branch, active) {
+async function loadSales(supabase, start, end, branch, active) {
   const until = new Date(Date.parse(end + 'T00:00:00+07:00') + 86400000).toISOString()
   const bills = await pages(() => {
     const query = supabase.from('bills')
@@ -80,8 +78,7 @@ function Breakdown({ title, label, rows }) {
   </section>
 }
 
-export default function SalesReport() {
-  const { staff } = useAuth()
+export default function SalesReport({ staff, supabase }) {
   const allBranches = ['god', 'owner'].includes(staff?.role)
   const [range, setRange] = useState(() => period('วันนี้'))
   const [selected, setSelected] = useState('')
@@ -104,13 +101,13 @@ export default function SalesReport() {
     setError('')
     if (!valid || (!allBranches && !branch)) return
     let active = true
-    loadSales(start, end, branch, () => active).then(rows => {
+    loadSales(supabase, start, end, branch, () => active).then(rows => {
       if (active) setBills(rows)
     }).catch(() => {
       if (active) setError('โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่')
     })
     return () => { active = false }
-  }, [start, end, branch, allBranches, valid])
+  }, [supabase, start, end, branch, allBranches, valid])
   const summary = useMemo(() => summarize(bills || []), [bills])
   return <main className="sales-report">
     <section className="panel sales-filters">

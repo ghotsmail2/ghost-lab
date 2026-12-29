@@ -15,11 +15,11 @@ const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[fiel
 import SalesReport from './SalesReport.jsx'
 
 export default function DailySummary({ sales } = {}) {
-  return sales ? <SalesReport /> : <ClosingConsole />
+  const { staff } = useAuth()
+  return sales ? <SalesReport staff={staff} supabase={supabase} /> : <ClosingConsole staff={staff} />
 }
 
-function ClosingConsole() {
-  const { staff } = useAuth()
+function ClosingConsole({ staff }) {
   const [dateFrom, setDateFrom] = useState(dateKey(new Date()))
   const [dateTo, setDateTo] = useState(dateKey(new Date()))
   const [calendarOpen, setCalendarOpen] = useState(false)
