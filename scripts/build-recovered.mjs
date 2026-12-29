@@ -140,7 +140,7 @@ digest.update('commission-pool-helper').update(await readFile(commissionPoolHelp
 for (const file of ['src/components/ProfileCommissionSummary.jsx', 'src/pages/CommissionPayouts.jsx', 'src/lib/commission-payouts.js', 'src/lib/bangkokDate.js', 'src/lib/fetchAllPages.js']) {
   digest.update(file).update(await readFile(path.join(projectRoot, file)))
 }
-for (const file of ['src/pages/DailySummary.jsx', 'src/pages/SalesReport.jsx', 'src/pages/SalesReport.css', 'src/lib/daily-expenses.js', 'src/components/SabinagisaWeeklyClosing.jsx']) {
+for (const file of ['src/pages/DailySummary.jsx', 'src/pages/SummaryMetric.jsx', 'src/pages/SalesReport.jsx', 'src/pages/SalesReport.css', 'src/lib/daily-expenses.js', 'src/components/SabinagisaWeeklyClosing.jsx']) {
   digest.update(file).update(await readFile(path.join(projectRoot, file)))
 }
 const garageVehiclePricingHelper = path.join(projectRoot, 'src', 'lib', 'garage-vehicle-pricing.js')
@@ -1697,10 +1697,9 @@ dailyClosingSource = dailyClosingSource
   .replace(/^import \{ supabase \} from ['"]\.\.\/lib\/supabase['"];?\r?\n/m, '')
   .replace(/^import \{ useAuth \} from ['"]\.\.\/context\/AuthContext['"];?\r?\n/m, '')
   .replace(/^import ['"]\.\/DailySummary\.css['"];?\r?\n/m, '')
-  .replace(/^import ['"]\.\/SalesReport\.css['"];?\r?\n/m, '')
   .replace(
-    "import SalesReport from './SalesReport.jsx'",
-    'import { WeeklyClosingPanel } from "./DailySummary-OhyJk4lZ.js"\nimport SalesReport from "./SalesReport.jsx"',
+    'export default function DailySummary() {',
+    'import { WeeklyClosingPanel } from "./DailySummary-OhyJk4lZ.js"\nexport default function DailySummary() {',
   )
   .replace(
     '    <section className="daily-closing__lower">',
@@ -1710,17 +1709,29 @@ if (!dailyClosingSource.includes('import { WeeklyClosingPanel }') || !dailyClosi
   throw new Error('Maintained Daily Closing Console could not preserve the weekly closing workflow.')
 }
 const dailyClosingAsset = path.join(outputRoot, 'assets', release, 'DailyClosingConsole.js')
-const { outputFiles: dailyClosingOutputFiles } = await buildJsx({
-  stdin: { contents: dailyClosingSource, sourcefile: 'DailyClosingConsole.jsx', resolveDir: path.dirname(dailyClosingSourcePath), loader: 'jsx' },
+const reportBuildOptions = {
   bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022',
   jsxFactory: 'React.createElement', jsxFragment: 'React.Fragment',
   plugins: [{ name: 'ghost-react-runtime', setup(build) {
     build.onResolve({ filter: /^react$/ }, () => ({ path: './expenses-react-runtime.js', external: true }))
     build.onResolve({ filter: /^\.\/DailySummary-OhyJk4lZ\.js$/ }, () => ({ path: './DailySummary-OhyJk4lZ.js', external: true }))
   } }],
+}
+const { outputFiles: dailyClosingOutputFiles } = await buildJsx({
+  ...reportBuildOptions,
+  stdin: { contents: dailyClosingSource, sourcefile: 'DailyClosingConsole.jsx', resolveDir: path.dirname(dailyClosingSourcePath), loader: 'jsx' },
 })
 const dailyClosingBindings = 'import{u as useAuth,r as React,s as supabase}from"./index-vaWnYKxf.js";const{useEffect,useMemo,useRef,useState}=React;'
 await writeFile(dailyClosingAsset, `${dailyClosingBindings}${dailyClosingOutputFiles[0].text}`)
+const { outputFiles: salesOutputFiles } = await buildJsx({
+  ...reportBuildOptions,
+  stdin: {
+    contents: 'import SalesReport from "./SalesReport.jsx"; export default function SalesPage(){return <SalesReport staff={useAuth().staff} supabase={supabase} />}',
+    sourcefile: 'SalesPage.jsx', resolveDir: path.dirname(dailyClosingSourcePath), loader: 'jsx',
+  },
+})
+const salesBindings = 'import{u as useAuth,r as React,s as supabase}from"./index-vaWnYKxf.js";'
+await writeFile(path.join(outputRoot, 'assets', release, 'SalesReport.js'), salesBindings + salesOutputFiles[0].text)
 
 const appAsset = path.join(outputRoot, 'assets', release, 'index-vaWnYKxf.js')
 let appContent = await readFile(appAsset, 'utf8')
@@ -1728,16 +1739,17 @@ const oldDailyRoute = 'import("./DailySummary-OhyJk4lZ.js")'
 if (!appContent.includes(oldDailyRoute)) {
   throw new Error('Daily Summary route marker is missing; refusing to ship the old page.')
 }
-appContent = appContent.replace(oldDailyRoute, 'import("./DailyClosingConsole.js")')
+const closingLoader = 'k_=k.lazy(()=>Me(()=>import("./DailySummary-OhyJk4lZ.js"),[]))'
 const closingMenu = '{key:"daily-summary",label:"สรุปปิดวัน",path:"/daily-summary",allow:"all"}'
 const closingRoute = 'w.jsx(ge,{path:"/daily-summary",element:w.jsx(Oe,{children:w.jsx(Ae,{title:"สรุปปิดวัน",sub:"Daily Operations Summary",children:w.jsx(k_,{})})})})'
 const closingGroup = '"expenses","daily-summary","commissions"'
-if (![closingMenu, closingRoute, closingGroup].every(marker => appContent.includes(marker))) {
+if (![closingLoader, closingMenu, closingRoute, closingGroup].every(marker => appContent.includes(marker))) {
   throw new Error('Sales report navigation markers missing')
 }
 appContent = appContent
-  .replace(closingMenu, closingMenu + ',{key:"sales",label:"สรุปยอดขาย",path:"/sales",allow:"all"}')
-  .replace(closingGroup, '"expenses","daily-summary","sales","commissions"')
-  .replace(closingRoute, closingRoute + ',w.jsx(ge,{path:"/sales",element:w.jsx(Oe,{children:w.jsx(Ae,{title:"สรุปยอดขาย",sub:"Sales Report",children:w.jsx(k_,{sales:true})})})})')
+  .replace(closingLoader, closingLoader.replace(oldDailyRoute, 'import("./DailyClosingConsole.js")') + ',SalesPage=k.lazy(()=>Me(()=>import("./SalesReport.js"),[]))')
+  .replace(closingMenu, '{key:"sales",label:"สรุปยอดขาย",path:"/sales",allow:"all"}')
+  .replace(closingGroup, '"expenses","sales","commissions"')
+  .replace(closingRoute, closingRoute + ',w.jsx(ge,{path:"/sales",element:w.jsx(Oe,{children:w.jsx(Ae,{title:"สรุปยอดขาย",sub:"Sales Report",children:w.jsx(SalesPage,{})})})})')
 await writeFile(appAsset, appContent)
 await verifyAssetReferences(outputRoot)

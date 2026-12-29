@@ -1,0 +1,3 @@
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
+
+export default function SummaryMetric({ Icon, label, subtitle, value, foot, tone, trend }) { return <article className={`daily-closing__metric is-${tone}`}><span className="daily-closing__metric-icon"><Icon size={27} strokeWidth={2} /></span><div><span className="daily-closing__metric-label">{label}<small>{subtitle}</small></span><strong>{value}</strong><span className="daily-closing__metric-foot">{foot}</span></div>{trend && <span className={`daily-closing__trend is-${trend}`}>{trend === 'up' ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}วันนี้</span>}</article> }

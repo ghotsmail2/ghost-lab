@@ -3,23 +3,17 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { loadDailyExpenses } from '../lib/daily-expenses.js'
 import SabinagisaWeeklyClosing from '../components/SabinagisaWeeklyClosing.jsx'
-import { AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesColumnIncreasing, CheckCircle2, ChevronDown, Clock3, Coins, FileText, Package, Percent, ReceiptText, Store, Wallet, XCircle } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesColumnIncreasing, CheckCircle2, ChevronDown, Clock3, Coins, FileText, Package, Percent, ReceiptText, Store, Wallet, XCircle } from 'lucide-react'
 import './DailySummary.css'
-import './SalesReport.css'
+import SummaryMetric from './SummaryMetric.jsx'
 
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const dayBounds = (from, to = from) => ({ start: new Date(`${from}T00:00:00+07:00`).toISOString(), end: new Date(`${to}T23:59:59.999+07:00`).toISOString() })
 const money = value => `¥${Number(value || 0).toLocaleString()}`
 const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[field] || 0), 0)
 
-import SalesReport from './SalesReport.jsx'
-
-export default function DailySummary({ sales } = {}) {
+export default function DailySummary() {
   const { staff } = useAuth()
-  return sales ? <SalesReport staff={staff} supabase={supabase} /> : <ClosingConsole staff={staff} />
-}
-
-function ClosingConsole({ staff }) {
   const [dateFrom, setDateFrom] = useState(dateKey(new Date()))
   const [dateTo, setDateTo] = useState(dateKey(new Date()))
   const [calendarOpen, setCalendarOpen] = useState(false)
@@ -180,7 +174,6 @@ async function fetchLedgerBefore(start) {
   }
 }
 
-function SummaryMetric({ Icon, label, subtitle, value, foot, tone, trend }) { return <article className={`daily-closing__metric is-${tone}`}><span className="daily-closing__metric-icon"><Icon size={27} strokeWidth={2} /></span><div><span className="daily-closing__metric-label">{label}<small>{subtitle}</small></span><strong>{value}</strong><span className="daily-closing__metric-foot">{foot}</span></div>{trend && <span className={`daily-closing__trend is-${trend}`}>{trend === 'up' ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}วันนี้</span>}</article> }
 function BranchValue({ icon: Icon, label, value, positive }) { return <div className="daily-closing__branch-value"><Icon size={15} /><small>{label}</small><strong className={positive ? 'is-positive' : ''}>{value}</strong></div> }
 function ReconcileCell({ Icon, label, subtitle, value, negative, gold }) { return <div className={`daily-closing__equation-cell${negative ? ' is-negative' : ''}${gold ? ' is-gold' : ''}`}><span><Icon size={21} strokeWidth={2} /></span><small>{label}<em>{subtitle}</em></small><strong>{value}</strong></div> }
 function ActivityIcon({ kind }) { const Icon = kind === 'bill' ? Coins : kind === 'expense' ? Wallet : kind === 'commission' ? Percent : ArrowUpRight; return <Icon size={14} strokeWidth={2} /> }

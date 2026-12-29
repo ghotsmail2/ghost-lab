@@ -1,42 +1,131 @@
-.sales-report, .sales-breakdown, .sales-metrics {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
+.sales-report {
+  --sales-muted: #a8b2be;
+  --sales-line: #aeb9c626;
+  --sales-gold: #f4c86f;
+  color: #f4f5f7;
+  container-type: inline-size;
 }
-.sales-report .panel { padding: 18px; min-width: 0; }
-.sales-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.sales-filters label { display: flex; align-items: center; gap: 6px; }
-.sales-filters :is(button, input, select) {
-  border: 1px solid #8886;
+.sales-report .daily-closing__hero { flex-wrap: wrap; color: #fff; gap: 14px; }
+.sales-report .daily-closing__brand p { color: #c6cbd2; font-size: 11px; }
+.sales-filters, .sales-periods, .sales-dates, .sales-dates label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sales-filters { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+.sales-periods, .sales-dates, .sales-filters select {
+  border: 1px solid #bec7d638;
   border-radius: 8px;
-  padding: 9px 12px;
+  background: #0c0e11b8;
+  color: #f4f5f7;
+  min-height: 38px;
+  font-size: 12px;
+}
+.sales-periods { padding: 3px; gap: 2px; }
+.sales-periods button {
+  cursor: pointer;
   background: transparent;
+  border: 0;
+  border-radius: 5px;
   color: inherit;
   font: inherit;
+  padding: 6px 10px;
+  white-space: nowrap;
 }
-.sales-filters button, .sales-report summary { cursor: pointer; }
-.sales-filters button[aria-pressed=true] { background: #a53928; color: white; }
-.sales-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.sales-metrics strong { display: block; margin-top: 6px; font-size: clamp(19px, 2vw, 28px); }
-.sales-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-.sales-report h2 { font-size: 17px; margin: 0 0 12px; }
-.sales-report table { width: 100%; border-collapse: collapse; }
-.sales-report :is(th, td) { padding: 10px 4px; text-align: right; border-bottom: 1px solid #8883; }
-.sales-report :is(th, td):first-child { text-align: left; overflow-wrap: anywhere; }
-.sales-report summary {
+.sales-periods button:hover { background: #ffffff12; }
+.sales-periods button[aria-pressed=true] { background: #9b3128; color: #fff; }
+.sales-filters select { padding: 0 10px; max-width: 100%; color-scheme: dark; }
+.sales-dates { padding: 0 9px; color: #c6cbd2; }
+.sales-dates svg { color: #ff8b72; }
+.sales-dates input { color-scheme: dark; background: transparent; color: #fff; border: 0; font: inherit; width: 112px; }
+.sales-report .daily-closing__metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.sales-report .daily-closing__metric:last-child { grid-column: auto; }
+.sales-report .daily-closing__metric > div > strong {
+  display: block;
+  font-size: clamp(18px,2.1cqi,26px);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sales-report .daily-closing__metric.is-gold strong, .sales-commission { color: var(--sales-gold); }
+.sales-report .daily-closing__metric-foot, .sales-report .daily-closing__metric-label small,
+.sales-report .daily-closing__panel-heading small, .sales-report .daily-closing__panel-heading b {
+  color: var(--sales-muted);
+  font-size: 11px;
+}
+.sales-report .daily-closing__panel { padding: 16px; border-color: var(--sales-line); }
+.sales-report .daily-closing__panel-heading { margin-bottom: 14px; }
+.sales-report .daily-closing__panel-heading strong { font-size: 15px; color: inherit; }
+.sales-report .daily-closing__panel-heading > span { color: inherit; }
+.sales-report .daily-closing__panel-heading svg { color: #ff8b72; }
+.sales-breakdown { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.sales-report table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sales-report :is(th,td) { padding: 10px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.sales-report :is(th,td):first-child { text-align: left; overflow-wrap: anywhere; }
+.sales-report td { border-bottom: 1px solid var(--sales-line); }
+.sales-report tr:last-child td { border-bottom: 0; }
+.sales-report th, .sales-bill-head { background: #94a3b815; color: var(--sales-muted); font-size: 11px; font-weight: 500; }
+.sales-report th:first-child { border-radius: 5px 0 0 5px; }
+.sales-report th:last-child { border-radius: 0 5px 5px 0; }
+.sales-report td:nth-child(4) { color: var(--sales-gold); }
+.sales-bill-head, .sales-report summary {
   display: grid;
-  grid-template-columns: 1.2fr 1fr auto;
+  grid-template-columns: 1.2fr 1.35fr 1.2fr 1fr 1fr 1fr 16px;
   gap: 10px;
-  padding: 14px 0;
-  border-top: 1px solid #8883;
+  align-items: center;
+  padding: 10px 8px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-.sales-report summary strong::after { content: ' +'; }
-.sales-bill-total { text-align: right; }
-.sales-bill-total small { display: block; margin-top: 4px; }
-.sales-report details[open] summary strong::after { content: ' −'; }
-.sales-report details .panel { margin-bottom: 12px; }
-@media (max-width: 850px) {
-  .sales-breakdown, .sales-metrics, .sales-report summary { grid-template-columns: 1fr; }
-  .sales-metrics .panel { display: flex; justify-content: space-between; align-items: center; }
-  .sales-metrics strong { margin: 0; }
+.sales-bill-head { border-radius: 5px; }
+.sales-report summary { cursor: pointer; min-height: 50px; font-size: 13px; }
+.sales-report summary:hover, .sales-report details[open] summary { background: #94a3b80d; }
+.sales-report details + details { border-top: 1px solid var(--sales-line); }
+.sales-report details[open] summary svg { transform: rotate(180deg); }
+.sales-report details .daily-closing__panel { margin: 8px 0; background: #94a3b80d; }
+.sales-bill-head span:nth-child(n+5), .sales-report summary :is(strong,span):nth-child(n+5) { text-align: right; }
+.sales-report > p { text-align: center; padding: 24px; color: var(--sales-muted); }
+html[data-theme=light] .sales-report {
+  --sales-muted: #756a61;
+  --sales-line: #70564129;
+  --sales-gold: #8b550a;
+  color: var(--bone);
+}
+html[data-theme=light] .sales-report :is(.daily-closing__metric,.daily-closing__panel) { background: #fffdfa; }
+html[data-theme=light] .sales-report .daily-closing__metric-icon { color: #68594a; }
+html[data-theme=light] .sales-report .daily-closing__metric.is-red { background: #fff4f1; }
+html[data-theme=light] .sales-report .daily-closing__metric.is-gold { background: #fff9ec; }
+html[data-theme=light] .sales-report .daily-closing__metric > div > strong { color: var(--bone); }
+html[data-theme=light] .sales-report .daily-closing__metric.is-gold > div > strong { color: var(--sales-gold); }
+@container (max-width: 1040px) {
+  .sales-report .daily-closing__hero { align-items: flex-start; flex-direction: column; }
+  .sales-filters { justify-content: flex-start; }
+  .sales-report .daily-closing__metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container (max-width: 820px) {
+  .sales-breakdown { grid-template-columns: minmax(0,1fr); }
+  .sales-bill-head { display: none; }
+  .sales-report summary { grid-template-columns: 1fr 1fr 16px; gap: 6px; }
+  .sales-report summary > :nth-child(2) { grid-column: 2 / 4; text-align: right; }
+  .sales-report summary > :nth-child(4) { grid-column: 2 / 4; text-align: right; }
+  .sales-report summary strong:nth-child(5) { text-align: left; }
+  .sales-commission::before { content: 'ค่าคอม '; }
+}
+@container (max-width: 560px) {
+  .sales-report .daily-closing__hero, .sales-report .daily-closing__panel { padding: 12px; }
+  .sales-filters, .sales-periods, .sales-dates, .sales-filters select { width: 100%; }
+  .sales-periods, .sales-dates { justify-content: space-between; }
+  .sales-periods button { padding: 7px 4px; font-size: 11px; }
+  .sales-dates input { width: 103px; }
+  .sales-report .daily-closing__metric { align-items: flex-start; padding: 10px; gap: 6px; }
+  .sales-report .daily-closing__metric-icon { flex-basis: 24px; height: 24px; }
+  .sales-report .daily-closing__metric-icon svg { width: 16px; }
+  .sales-report .daily-closing__metric > div > strong { font-size: 16px; }
+  .sales-report :is(th,td) { padding: 9px 4px; font-size: 11px; }
+}
+@container (max-width: 390px) {
+  .sales-report .daily-closing__metric-icon, .sales-dates svg { display: none; }
+  .sales-report .daily-closing__metric > div > strong { font-size: 15px; }
+  .sales-report summary { font-size: 11px; }
 }

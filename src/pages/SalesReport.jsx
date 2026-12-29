@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import Metric from './SummaryMetric.jsx'
+import { CalendarDays, ChevronDown, Coins, FileText, Package, Percent, ReceiptText, Users, Wallet } from 'lucide-react'
 
 const money = amount => '¥' + amount.toLocaleString('th-TH', { maximumFractionDigits: 2 })
 const time = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })
@@ -70,9 +72,16 @@ function summarize(bills) {
   return { total, commission, sellers: sorted(sellers), products: sorted(products) }
 }
 
-function Breakdown({ title, label, rows, showCommission }) {
-  return <section className="panel">
-    <h2>{title}</h2>
+function PanelHeading({ Icon, title, subtitle, count }) {
+  return <header className="daily-closing__panel-heading">
+    <span><Icon size={19} /><span><strong>{title}</strong><small>{subtitle}</small></span></span>
+    <b>{count.toLocaleString()}</b>
+  </header>
+}
+
+function Breakdown({ title, subtitle, label, rows, showCommission }) {
+  return <section className="daily-closing__panel">
+    <PanelHeading Icon={showCommission ? Users : Package} title={title} subtitle={subtitle} count={rows.length} />
     <table>
       <thead><tr><th>ชื่อ</th><th>{label}</th><th>ยอดขาย</th>{showCommission && <th>ค่าคอมของบิล</th>}</tr></thead>
       <tbody>{rows.map((row, index) => <tr key={index}>
@@ -114,45 +123,61 @@ export default function SalesReport({ staff, supabase }) {
     return () => { active = false }
   }, [supabase, start, end, branch, allBranches, valid])
   const summary = useMemo(() => summarize(bills || []), [bills])
-  return <main className="sales-report">
-    <section className="panel sales-filters">
+  return <main className="daily-closing sales-report">
+    <header className="daily-closing__hero">
+      <div className="daily-closing__brand">
+        <span className="daily-closing__seal"><ReceiptText size={26} /></span>
+        <div><small>GHOST GROUP · PRIVATE DESK</small><h1>สรุปยอดขาย</h1>
+          <p>Sales Report · บิลที่อนุมัติหรือชำระแล้ว</p>
+        </div>
+      </div>
+      <div className="sales-filters">
+      <div className="sales-periods">
       {['วันนี้', 'สัปดาห์นี้', 'เดือนนี้', 'กำหนดเอง'].map(value =>
         <button key={value} aria-pressed={option === value} onClick={() =>
           setRange(value === 'กำหนดเอง' ? { ...range, option: value } : period(value))}>{value}</button>)}
-      {['start', 'end'].map(field => <label key={field}>{field === 'start' ? 'ตั้งแต่' : 'ถึง'}
-        <input type="date" value={range[field]} onChange={event =>
-          setRange({ ...range, option: 'กำหนดเอง', [field]: event.target.value })} />
+      </div>
+      <div className="sales-dates">
+      <CalendarDays size={16} />
+      {['start', 'end'].map(field => <label key={field}>
+        {field === 'end' && <span>ถึง</span>}
+        <input type="date" aria-label={field === 'start' ? 'ตั้งแต่วันที่' : 'ถึงวันที่'} value={range[field]}
+          onChange={event => setRange({ ...range, option: 'กำหนดเอง', [field]: event.target.value })} />
       </label>)}
+      </div>
       {allBranches && <select aria-label="สาขา" value={selected} onChange={event => setSelected(event.target.value)}>
         <option value="">ทุกสาขา</option>
         {branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>}
-    </section>
+      </div>
+    </header>
     {!valid ? <p>กรุณาเลือกช่วงวันที่ให้ถูกต้อง</p> : !allBranches && !branch ? <p>บัญชีนี้ยังไม่ได้ระบุสาขา</p>
       : error || !bills ? <p role="status">{error || 'กำลังโหลดยอดขาย…'}</p> : <>
-      <div className="sales-metrics">
-        <div className="panel">ยอดขายสุทธิ<strong>{money(summary.total)}</strong></div>
-        <div className="panel">ค่าคอมรวมจากบิล<strong>{money(summary.commission)}</strong></div>
-        <div className="panel">จำนวนบิล<strong>{bills.length.toLocaleString()}</strong></div>
-        <div className="panel">เฉลี่ยต่อบิล<strong>{money(bills.length ? summary.total / bills.length : 0)}</strong></div>
+      <div className="daily-closing__metrics">
+        <Metric Icon={Coins} label="ยอดขายสุทธิ" subtitle="Revenue" value={money(summary.total)} foot="หลังหักส่วนลด" tone="red" />
+        <Metric Icon={FileText} label="จำนวนบิล" subtitle="Bills" value={bills.length.toLocaleString()} foot="ในช่วงที่เลือก" tone="slate" />
+        <Metric Icon={Wallet} label="เฉลี่ยต่อบิล" subtitle="Average Bill" value={money(bills.length ? summary.total / bills.length : 0)} foot="ยอดสุทธิต่อบิล" tone="slate" />
+        <Metric Icon={Percent} label="ค่าคอมมิชชัน" subtitle="Commission" value={money(summary.commission)} foot="รวมจากบิล" tone="gold" />
       </div>
       {bills.length === 0 ? <p>ไม่มีบิลที่อนุมัติหรือชำระแล้วในช่วงนี้</p> : <>
         <div className="sales-breakdown">
-          <Breakdown title="สินค้าและบริการก่อนส่วนลดท้ายบิล" label="ชิ้น" rows={summary.products} />
-          <Breakdown title="ยอดสุทธิตามผู้ขาย" label="บิล" rows={summary.sellers} showCommission />
+          <Breakdown title="สินค้าและบริการ" subtitle="ยอดก่อนส่วนลดท้ายบิล" label="ชิ้น" rows={summary.products} />
+          <Breakdown title="ยอดตามผู้ขาย" subtitle="ยอดสุทธิและค่าคอมของบิลที่ขาย" label="บิล" rows={summary.sellers} showCommission />
         </div>
-        <section className="panel">
-          <h2>รายละเอียดบิล</h2>
+        <section className="daily-closing__panel">
+          <PanelHeading Icon={ReceiptText} title="รายละเอียดบิล" subtitle="เรียงจากบิลล่าสุด" count={bills.length} />
+          <div className="sales-bill-head"><span>เลขที่บิล</span><span>วันเวลา</span><span>สาขา</span><span>ผู้ขาย</span><span>ยอดสุทธิ</span><span>ค่าคอม</span></div>
           {bills.map(bill => <details key={bill.id}>
             <summary>
-              <span>{bill.bill_number} · {time.format(new Date(bill.created_at))}</span>
-              <span>{bill.branches?.name} · {bill.staff?.name_en || 'ไม่ระบุผู้ขาย'}</span>
-              <span className="sales-bill-total">
-                <strong>{money(Number(bill.total))}</strong>
-                <small>ค่าคอม {money(Number(bill.commission || 0))}</small>
-              </span>
+              <strong>{bill.bill_number}</strong>
+              <span>{time.format(new Date(bill.created_at))}</span>
+              <span>{bill.branches?.name}</span>
+              <span>{bill.staff?.name_en || 'ไม่ระบุผู้ขาย'}</span>
+              <strong>{money(Number(bill.total))}</strong>
+              <span className="sales-commission">{money(Number(bill.commission || 0))}</span>
+              <ChevronDown size={16} />
             </summary>
-            {bill.items.length ? <Breakdown title="รายการในบิล" label="ชิ้น" rows={summarize([bill]).products} />
+            {bill.items.length ? <Breakdown title="รายการในบิล" subtitle="ก่อนส่วนลดท้ายบิล" label="ชิ้น" rows={summarize([bill]).products} />
               : <p>ไม่มีข้อมูลรายการในบิลนี้</p>}
           </details>)}
         </section>
