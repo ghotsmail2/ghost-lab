@@ -140,7 +140,7 @@ digest.update('commission-pool-helper').update(await readFile(commissionPoolHelp
 for (const file of ['src/components/ProfileCommissionSummary.jsx', 'src/pages/CommissionPayouts.jsx', 'src/lib/commission-payouts.js', 'src/lib/bangkokDate.js', 'src/lib/fetchAllPages.js']) {
   digest.update(file).update(await readFile(path.join(projectRoot, file)))
 }
-for (const file of ['src/pages/DailySummary.jsx', 'src/lib/daily-expenses.js', 'src/components/SabinagisaWeeklyClosing.jsx']) {
+for (const file of ['src/pages/DailySummary.jsx', 'src/pages/SalesReport.jsx', 'src/pages/SalesReport.css', 'src/lib/daily-expenses.js', 'src/components/SabinagisaWeeklyClosing.jsx']) {
   digest.update(file).update(await readFile(path.join(projectRoot, file)))
 }
 const garageVehiclePricingHelper = path.join(projectRoot, 'src', 'lib', 'garage-vehicle-pricing.js')

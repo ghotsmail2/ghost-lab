@@ -27,7 +27,7 @@ async function loadSales(supabase, start, end, branch, active) {
   const until = new Date(Date.parse(end + 'T00:00:00+07:00') + 86400000).toISOString()
   const bills = await pages(() => {
     const query = supabase.from('bills')
-      .select('id,bill_number,total,created_at,staff_id,staff:staff_id(name_en),branch_id,branches:branch_id(name)')
+      .select('id,bill_number,total,commission,created_at,staff_id,staff:staff_id(name_en),branch_id,branches:branch_id(name)')
       .in('status', ['approved', 'paid']).gte('created_at', start + 'T00:00:00+07:00').lt('created_at', until)
       .order('created_at', { ascending: false }).order('id')
     return branch ? query.eq('branch_id', branch) : query
@@ -47,12 +47,16 @@ function summarize(bills) {
   const sellers = new Map()
   const products = new Map()
   let total = 0
+  let commission = 0
   for (const bill of bills) {
     const amount = Number(bill.total)
     total += amount
-    const seller = sellers.get(bill.staff_id) || { name: bill.staff?.name_en || 'ไม่ระบุผู้ขาย', count: 0, amount: 0 }
+    const billCommission = Number(bill.commission || 0)
+    commission += billCommission
+    const seller = sellers.get(bill.staff_id) || { name: bill.staff?.name_en || 'ไม่ระบุผู้ขาย', count: 0, amount: 0, commission: 0 }
     seller.count++
     seller.amount += amount
+    seller.commission += billCommission
     sellers.set(bill.staff_id, seller)
     for (const item of bill.items) {
       const name = item.name_snapshot
@@ -63,16 +67,17 @@ function summarize(bills) {
     }
   }
   const sorted = map => [...map.values()].sort((a, b) => b.amount - a.amount)
-  return { total, sellers: sorted(sellers), products: sorted(products) }
+  return { total, commission, sellers: sorted(sellers), products: sorted(products) }
 }
 
-function Breakdown({ title, label, rows }) {
+function Breakdown({ title, label, rows, showCommission }) {
   return <section className="panel">
     <h2>{title}</h2>
     <table>
-      <thead><tr><th>ชื่อ</th><th>{label}</th><th>ยอดขาย</th></tr></thead>
+      <thead><tr><th>ชื่อ</th><th>{label}</th><th>ยอดขาย</th>{showCommission && <th>ค่าคอมของบิล</th>}</tr></thead>
       <tbody>{rows.map((row, index) => <tr key={index}>
         <td>{row.name}</td><td>{row.count.toLocaleString()}</td><td>{money(row.amount)}</td>
+        {showCommission && <td>{money(row.commission)}</td>}
       </tr>)}</tbody>
     </table>
   </section>
@@ -127,13 +132,14 @@ export default function SalesReport({ staff, supabase }) {
       : error || !bills ? <p role="status">{error || 'กำลังโหลดยอดขาย…'}</p> : <>
       <div className="sales-metrics">
         <div className="panel">ยอดขายสุทธิ<strong>{money(summary.total)}</strong></div>
+        <div className="panel">ค่าคอมรวมจากบิล<strong>{money(summary.commission)}</strong></div>
         <div className="panel">จำนวนบิล<strong>{bills.length.toLocaleString()}</strong></div>
         <div className="panel">เฉลี่ยต่อบิล<strong>{money(bills.length ? summary.total / bills.length : 0)}</strong></div>
       </div>
       {bills.length === 0 ? <p>ไม่มีบิลที่อนุมัติหรือชำระแล้วในช่วงนี้</p> : <>
         <div className="sales-breakdown">
           <Breakdown title="สินค้าและบริการก่อนส่วนลดท้ายบิล" label="ชิ้น" rows={summary.products} />
-          <Breakdown title="ยอดสุทธิตามผู้ขาย" label="บิล" rows={summary.sellers} />
+          <Breakdown title="ยอดสุทธิตามผู้ขาย" label="บิล" rows={summary.sellers} showCommission />
         </div>
         <section className="panel">
           <h2>รายละเอียดบิล</h2>
@@ -141,7 +147,10 @@ export default function SalesReport({ staff, supabase }) {
             <summary>
               <span>{bill.bill_number} · {time.format(new Date(bill.created_at))}</span>
               <span>{bill.branches?.name} · {bill.staff?.name_en || 'ไม่ระบุผู้ขาย'}</span>
-              <strong>{money(Number(bill.total))}</strong>
+              <span className="sales-bill-total">
+                <strong>{money(Number(bill.total))}</strong>
+                <small>ค่าคอม {money(Number(bill.commission || 0))}</small>
+              </span>
             </summary>
             {bill.items.length ? <Breakdown title="รายการในบิล" label="ชิ้น" rows={summarize([bill]).products} />
               : <p>ไม่มีข้อมูลรายการในบิลนี้</p>}
