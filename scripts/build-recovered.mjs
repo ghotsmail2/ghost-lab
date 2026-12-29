@@ -460,7 +460,7 @@ await writeFile(path.join(versionedRoot, 'sabinagisa-services.js'), sabinagisaSe
 for (const file of (await listFiles(versionedRoot)).filter(file => /\.(js|css)$/.test(file))) {
   let content = await readFile(file, 'utf8')
   if (file.endsWith('index-C51IvSgf.css')) {
-    content += premiumHospitalityCss + sharedThemeCss + await readFile(path.join(projectRoot, 'src', 'pages', 'Expenses.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'Stock.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'DailySummary.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'CommissionPayouts.css'), 'utf8') + fullWidthWorkspaceCss + kitchenMascotCss + await readFile(loginStylesheet, 'utf8') + loginHeroSeamlessCss + homeDashboardThemeCss
+    content += premiumHospitalityCss + sharedThemeCss + await readFile(path.join(projectRoot, 'src', 'pages', 'Expenses.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'Stock.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'DailySummary.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'SalesReport.css'), 'utf8') + await readFile(path.join(projectRoot, 'src', 'pages', 'CommissionPayouts.css'), 'utf8') + fullWidthWorkspaceCss + kitchenMascotCss + await readFile(loginStylesheet, 'utf8') + loginHeroSeamlessCss + homeDashboardThemeCss
     content = content.replace(/\.sabinagisa-pos-inbox__chef-art\{[^}]*\}/g, '.sabinagisa-pos-inbox__chef-art{display:none!important;background-image:none!important}')
     content += '\n' + sabinagisaMenuStyles + '\n' + sabinagisaServicesStyles
   }
@@ -1697,6 +1697,7 @@ dailyClosingSource = dailyClosingSource
   .replace(/^import \{ supabase \} from ['"]\.\.\/lib\/supabase['"];?\r?\n/m, '')
   .replace(/^import \{ useAuth \} from ['"]\.\.\/context\/AuthContext['"];?\r?\n/m, '')
   .replace(/^import ['"]\.\/DailySummary\.css['"];?\r?\n/m, '')
+  .replace(/^import ['"]\.\/SalesReport\.css['"];?\r?\n/m, '')
   .replace(
     'export default function DailySummary() {',
     'import { WeeklyClosingPanel } from "./DailySummary-OhyJk4lZ.js"\nexport default function DailySummary() {',
@@ -1728,5 +1729,15 @@ if (!appContent.includes(oldDailyRoute)) {
   throw new Error('Daily Summary route marker is missing; refusing to ship the old page.')
 }
 appContent = appContent.replace(oldDailyRoute, 'import("./DailyClosingConsole.js")')
+const closingMenu = '{key:"daily-summary",label:"สรุปปิดวัน",path:"/daily-summary",allow:"all"}'
+const closingRoute = 'w.jsx(ge,{path:"/daily-summary",element:w.jsx(Oe,{children:w.jsx(Ae,{title:"สรุปปิดวัน",sub:"Daily Operations Summary",children:w.jsx(k_,{})})})})'
+const closingGroup = '"expenses","daily-summary","commissions"'
+if (![closingMenu, closingRoute, closingGroup].every(marker => appContent.includes(marker))) {
+  throw new Error('Sales report navigation markers missing')
+}
+appContent = appContent
+  .replace(closingMenu, closingMenu + ',{key:"sales",label:"สรุปยอดขาย",path:"/sales",allow:"all"}')
+  .replace(closingGroup, '"expenses","daily-summary","sales","commissions"')
+  .replace(closingRoute, closingRoute + ',w.jsx(ge,{path:"/sales",element:w.jsx(Oe,{children:w.jsx(Ae,{title:"สรุปยอดขาย",sub:"Sales Report",children:w.jsx(k_,{sales:true})})})})')
 await writeFile(appAsset, appContent)
 await verifyAssetReferences(outputRoot)

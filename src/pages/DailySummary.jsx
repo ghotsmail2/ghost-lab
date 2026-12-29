@@ -5,13 +5,20 @@ import { loadDailyExpenses } from '../lib/daily-expenses.js'
 import SabinagisaWeeklyClosing from '../components/SabinagisaWeeklyClosing.jsx'
 import { AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesColumnIncreasing, CheckCircle2, ChevronDown, Clock3, Coins, FileText, Package, Percent, ReceiptText, Store, Wallet, XCircle } from 'lucide-react'
 import './DailySummary.css'
+import './SalesReport.css'
 
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const dayBounds = (from, to = from) => ({ start: new Date(`${from}T00:00:00+07:00`).toISOString(), end: new Date(`${to}T23:59:59.999+07:00`).toISOString() })
 const money = value => `¥${Number(value || 0).toLocaleString()}`
 const sum = (rows, field) => rows.reduce((total, row) => total + Number(row[field] || 0), 0)
 
-export default function DailySummary() {
+import SalesReport from './SalesReport.jsx'
+
+export default function DailySummary({ sales } = {}) {
+  return sales ? <SalesReport /> : <ClosingConsole />
+}
+
+function ClosingConsole() {
   const { staff } = useAuth()
   const [dateFrom, setDateFrom] = useState(dateKey(new Date()))
   const [dateTo, setDateTo] = useState(dateKey(new Date()))
